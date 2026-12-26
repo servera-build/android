@@ -374,6 +374,8 @@ data class Deployment(
         val digest: String? = null, val upload: String? = null,
         /** The older deployment this one puts back. */
         val putBack: Id? = null,
+        /** The release: line of its Procfile, which runs before it starts. */
+        val release: String? = null,
     )
 
     val inProgress: Boolean get() = status in working

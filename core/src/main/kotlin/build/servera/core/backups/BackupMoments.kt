@@ -110,7 +110,7 @@ data class PastDeployment(
     val buildStartedAt: Time? = null,
     val startedAt: Time? = null,
 ) {
-    @Serializable data class Source(val message: String? = null)
+    @Serializable data class Source(val message: String? = null, val release: String? = null)
 
     /**
      * When its own code first ran, the earliest it can have changed any data: its pre-deploy command runs at
@@ -118,7 +118,7 @@ data class PastDeployment(
      */
     val ranAt: Instant?
         get() {
-            val prepares = !config?.get("deploy.preDeployCommand")?.string.isNullOrEmpty() || statusDetail.orEmpty().contains("pre-deploy command", ignoreCase = true)
+            val prepares = !config?.get("deploy.preDeployCommand")?.string.isNullOrEmpty() || !source?.release.isNullOrEmpty() || statusDetail.orEmpty().contains("pre-deploy command", ignoreCase = true)
             return if (prepares) buildStartedAt else startedAt
         }
 }

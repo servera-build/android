@@ -183,7 +183,7 @@ class InstallationSettingsTest {
         val found: Cloudflare = read("""{"connected":true,"zones":["acme.dev"],"domains":[{"hostname":"a.acme.dev","zone":"acme.dev","dnsState":"proxied","setUpByServera":true,$place},{"hostname":"b.acme.dev","zone":"acme.dev","dnsState":"elsewhere","setUpByServera":false,$place}]}""")
         assertEquals("acme.dev", found.value)
         assertEquals("shop / web · staging", found.domains!![0].place)
-        assertEquals(listOf(null, "Points elsewhere"), found.domains.map { it.note })
+        assertEquals(listOf("Not seen through Cloudflare", "Points elsewhere"), found.domains.map { it.note })
     }
 
     @Test fun domains() {

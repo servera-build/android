@@ -249,6 +249,12 @@ class BackupTest {
     }
 
     /** What stands above a chosen moment came later, and a hand between the lines finds the moment it points at. */
+    @Test fun aReleaseLineRunsBeforeTheVersionStarts() {
+        val d = PastDeployment("d1", "active", createdAt = ago(3), buildStartedAt = ago(2), startedAt = ago(1))
+        assertEquals(d.startedAt, d.ranAt)
+        assertEquals(d.buildStartedAt, d.copy(source = PastDeployment.Source(release = "npm run migrate")).ranAt)
+    }
+
     @Test fun partsTheLinesAtAMoment() {
         val span = MomentSpan(ago(30), now)
         val around = DeployedAround(listOf("api" to listOf(PastDeployment("d1", "active", createdAt = ago(2), startedAt = ago(2)), PastDeployment("d2", "failed", createdAt = ago(3)))))

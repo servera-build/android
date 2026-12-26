@@ -159,10 +159,11 @@ data class Cloudflare(val connected: Boolean = false, val zones: List<String> = 
         val serviceId: build.servera.core.Id, val serviceName: String = "", val zone: String? = null, val setUpByServera: Boolean = false, val dnsState: String = "",
     ) {
         /** Visitors reach the service through it. */
-        val live: Boolean get() = dnsState in setOf("live", "ready", "proxied")
+        val live: Boolean get() = dnsState in setOf("live", "ready")
         val place: String get() = "$projectName / $serviceName${if (environmentName == "production") "" else " · $environmentName"}"
-        val note: String? get() = if (live) null else if (setUpByServera) "Set up by Servera, waiting for DNS" else when (dnsState) {
+        val note: String? get() = if (live) null else if (setUpByServera && dnsState != "proxied") "Set up by Servera, waiting for DNS" else when (dnsState) {
             "elsewhere" -> "Points elsewhere"
+            "proxied" -> "Not seen through Cloudflare"
             "missing" -> "No DNS record yet"
             "error" -> "Could not be checked"
             else -> "Not checked yet"
