@@ -104,6 +104,8 @@ private fun SwitchReview(follow: MoveFollow, move: Move, several: Boolean, rest:
     var plans by remember { mutableStateOf(emptyMap<UUID, SwitchPlan>()) }
     // Which ones go. It is settled as each comes into the list: after that only a person turns one on, so nothing moves that was not looked at.
     var picked by remember { mutableStateOf(emptyMap<UUID, Boolean>()) }
+    // Once there was a choice it stays one, also when the others are gone from it meanwhile.
+    var chooses by remember { mutableStateOf(false) }
     var failure by remember { mutableStateOf<String?>(null) }
     // What went wrong when it was pressed.
     var refused by remember { mutableStateOf<String?>(null) }
@@ -132,6 +134,7 @@ private fun SwitchReview(follow: MoveFollow, move: Move, several: Boolean, rest:
     }
     // Another one may only be known by now.
     LaunchedEffect(targets.map { it.id }) {
+        if (latest.size > 1) chooses = true
         picked = latest.associate { it.id to it.unwell.isEmpty() } + picked
         read()
     }
@@ -139,7 +142,8 @@ private fun SwitchReview(follow: MoveFollow, move: Move, several: Boolean, rest:
     LaunchedEffect(targets.any(::blocks)) { while (latest.any(::blocks)) { delay(3000); read() } }
 
     val isRead = targets.all { it.id in plans }
-    val going = if (isRead) targets.filter { !blocks(it) && (targets.size == 1 || picked[it.id] == true) } else emptyList()
+    val choice = chooses || targets.size > 1
+    val going = if (isRead) targets.filter { !blocks(it) && (!choice || picked[it.id] == true) } else emptyList()
     // Each environment starts with what is best for it.
     val parts = going.map { one -> plans.getValue(one.id).let { SwitchPlan.Part(one.name, it, pause = it.apps.isNotEmpty() && (chosen ?: it.pausesAtFirst(copy))) } }
     val plan = SwitchPlan.together(parts.map { it.plan })
@@ -195,7 +199,7 @@ private fun SwitchReview(follow: MoveFollow, move: Move, several: Boolean, rest:
         }
         else if (isRead) {
             val note = targets[0].note
-            if (targets.size > 1) Pane(modifier = Modifier.padding(bottom = 16.dp)) {
+            if (choice) Pane(modifier = Modifier.padding(bottom = 16.dp)) {
                 for (one in targets) key(one.id) { SwitchRow(one.name, one in going, plans[one.id]?.blocker ?: one.note, enabled = !blocks(one)) { picked = picked + (one.id to it) } }
             } else if (note != null) Text(note, Step.Body, ink = Inks.FgMuted, modifier = Modifier.padding(bottom = 16.dp))
             if (needsToken) Column(Modifier.padding(bottom = 24.dp)) { MoveTokenField(token, from.tokenNote, from = from) { token = it } }

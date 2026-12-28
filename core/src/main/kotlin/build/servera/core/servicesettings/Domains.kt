@@ -33,6 +33,8 @@ data class ServiceDomain(
         val proxy: Boolean? = null,
         /** Why it is not, though the domain is live. */
         val proxyTrouble: String? = null,
+        /** It went off again because nobody was served through it, and stays off until a person turns it on. */
+        val proxyHeld: Boolean? = null,
     ) {
         val isProxied: Boolean get() = created.orEmpty().any { it.proxied }
     }
