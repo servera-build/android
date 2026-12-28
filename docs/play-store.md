@@ -60,7 +60,8 @@ run `python3 scripts/store-pictures.py <pictures>/store` (it needs Pillow).
 - **Foreground service, data sync:** *upload or download*. `Downloads a backup the user asked for, and follows a deploy the
   user started, while the app is in the background. The user starts each by a button and sees it in a notification with
   its progress. Interrupted, the download has to begin again, and the user is not told whether the deploy went live.` It
-  wants a link to a video that shows a person starting each.
+  wants a link to a video that shows a person starting each: the **Test build** workflow with "Also film" on makes it
+  (`film.mp4`, from `.github/scripts/film.sh`), and it goes on YouTube, unlisted.
 
 The forms are the publisher's word to Google: read them against the version that is sent.
 
