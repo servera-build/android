@@ -49,7 +49,8 @@ A debug build shows what notifications look like with
 
 **On real phones,** Xiaomi, Huawei, Samsung and others may stop an app that was swiped away or that their battery
 saver picked. What is urgent wakes a sleeping phone, but nothing reaches an app that was stopped by force until it is
-opened again. Try it with the screen off, the battery saver on and the app swiped away.
+opened again. Where Android itself says that the app may not run in the background, Settings says so and leads to the
+phone's page for it. Try it with the screen off, the battery saver on and the app swiped away.
 
 A phone without Google's services gets none. Another carrier (UnifiedPush, say) would be another `PushTransport` and
 another kind of address at the relay.

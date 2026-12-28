@@ -1,6 +1,7 @@
 package build.servera.app.pages.settings.notifications
 
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -63,6 +64,8 @@ fun DeviceNotifications(alone: Boolean) {
     var working by remember { mutableStateOf(false) }
     // The system has the last word: whether it lets Servera notify at all.
     var refused by remember { mutableStateOf(false) }
+    // It may notify, but not run while it is away, and so hears of nothing.
+    var held by remember { mutableStateOf(false) }
     // It was asked for and refused: allowed there, it goes on by itself.
     var wanted by remember { mutableStateOf(false) }
     var choosing by remember { mutableStateOf(false) }
@@ -70,6 +73,7 @@ fun DeviceNotifications(alone: Boolean) {
     suspend fun load() {
         attempt { home.client.get<PhoneNotifications>("/devices/current/notifications") }?.let { settings = it; on = it.enabled && PushRegistry.isOn(installation.id) }
         refused = !PushNotices.allowed
+        held = PushNotices.held
         asked = true
     }
     suspend fun turn(value: Boolean) {
@@ -87,6 +91,7 @@ fun DeviceNotifications(alone: Boolean) {
     WhileSeen(installation.id) {
         if (!asked) return@WhileSeen load()
         refused = !PushNotices.allowed
+        held = PushNotices.held
         if (wanted && !refused && !working) turn(true)
     }
 
@@ -101,6 +106,9 @@ fun DeviceNotifications(alone: Boolean) {
                 if (working) Spinner()
                 Switch(on || working, title, enabled = !working) { value -> home.act { turn(value) } }
             }
+        })
+        if (on && held && !refused) PaneRow("Held back while the app is closed", note = "Battery use is restricted", tone = Tone.Warning, stacks = true, trail = {
+            Button("Open Settings", scale = Scale.Small) { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null))) }
         })
         if (on) PaneRow("What it gets", value = now.count, onClick = { choosing = true })
     } else if (alone && asked) Pane { EmptyRow("An administrator chooses who is told") }

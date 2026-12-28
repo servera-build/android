@@ -1,6 +1,7 @@
 package build.servera.app.push
 
 import android.Manifest
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -32,6 +33,9 @@ object PushNotices {
     /** Whether the person lets Servera notify. */
     val allowed: Boolean
         get() = (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) && manager.areNotificationsEnabled()
+
+    /** Whether the person, or the phone for them, forbids Servera to run while it is away: then nothing arrives. */
+    val held: Boolean get() = context.getSystemService(ActivityManager::class.java).isBackgroundRestricted
 
     private var asks: ActivityResultLauncher<String>? = null
     private var answer: CompletableDeferred<Boolean>? = null
