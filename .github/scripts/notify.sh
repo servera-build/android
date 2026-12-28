@@ -100,6 +100,8 @@ ok "Google gave the phone an address, the relay a grant, and Servera has both"
 
 step "While the app is open"
 press 'What it gets'
+# The button is below every kind of event.
+for _ in 1 2 3; do adb shell input swipe 400 1900 400 500 200; sleep 1; done
 press 'Send a Test'
 told Test 30
 crash open
@@ -136,6 +138,8 @@ adb shell cmd statusbar expand-notifications
 sleep 2
 picture shade
 press 'asleep is down'
+# Several of one project stand together: the first tap unfolds them.
+adb shell dumpsys activity activities | grep "topResumedActivity.*$app" >/dev/null || { picture shade-unfolded; press 'asleep is down'; }
 adb shell cmd statusbar collapse
 see asleep
 picture opened
