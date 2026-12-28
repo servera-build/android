@@ -40,7 +40,7 @@ adb shell cmd notification list | tr -d '\r' | { grep -v "$app" || true; } | whi
   [ -z "$key" ] || adb shell "cmd notification snooze --for 3600000 '$key'" </dev/null >/dev/null || true
 done
 # A backup is there at once over a cable this short: as slow as a phone's own connection it can be seen.
-sudo tc qdisc add dev lo root tbf rate 80mbit burst 256k latency 200ms
+sudo tc qdisc add dev lo root tbf rate 24mbit burst 256k latency 200ms
 at "$web" deployments
 adb shell screenrecord --bit-rate 6000000 --time-limit 175 /sdcard/film.mp4 &
 film=$!
