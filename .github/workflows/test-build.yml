@@ -1,7 +1,8 @@
 name: Test build
 
 # Builds a pull request or a branch for a try on a phone, and looks at it on an emulator first. Started by hand, once
-# somebody has read the code. It has no secrets, and nothing it makes is kept for another run.
+# somebody has read the code. It has no secrets, and nothing it makes is kept for another run. The Firebase values are
+# in every app that is given out: they let a phone ask for notifications, not send any.
 on:
   workflow_dispatch:
     inputs:
@@ -31,6 +32,10 @@ jobs:
           java-version: 21
       - run: git log -1 --format='%H %s'
       - run: ./gradlew --no-daemon :app:assembleRelease :app:assembleDebug
+        env:
+          FIREBASE_APP: ${{ vars.FIREBASE_APP }}
+          FIREBASE_PROJECT: ${{ vars.FIREBASE_PROJECT }}
+          FIREBASE_KEY: ${{ vars.FIREBASE_KEY }}
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: apk
