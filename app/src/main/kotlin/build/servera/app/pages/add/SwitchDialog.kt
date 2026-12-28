@@ -8,10 +8,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,18 +31,20 @@ import build.servera.app.model.LocalHome
 import build.servera.core.APIError
 import build.servera.core.SettingsPane
 import build.servera.core.Tone
-import build.servera.core.add.MoveEnvironment
+import build.servera.core.add.ImportWords
+import build.servera.core.add.Move
 import build.servera.core.add.MoveSource
 import build.servera.core.add.SwitchPlan
 import build.servera.core.attempt
 import build.servera.core.words
-import build.servera.design.CancelButton
 import build.servera.design.CopyButton
+import build.servera.design.DialogButton
 import build.servera.design.DialogFrame
 import build.servera.design.Dot
 import build.servera.design.Inks
 import build.servera.design.Kind
 import build.servera.design.LocalDismiss
+import build.servera.design.LocalToasts
 import build.servera.design.LocalWide
 import build.servera.design.Medium
 import build.servera.design.PageError
@@ -48,33 +53,57 @@ import build.servera.design.Scale
 import build.servera.design.SkeletonRows
 import build.servera.design.Step
 import build.servera.design.Switch
+import build.servera.design.SwitchRow
 import build.servera.design.Text
 import build.servera.design.WorkButton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
+import java.util.UUID
 
 @Serializable private data class Cloudflare(val connected: Boolean)
 
 /**
- * The switch of one environment before it happens (ADR 0025): what will be done, in order, with every record it
- * changes. It runs on the server; the panel follows it. `environment` is its name, when the move has other
- * environments, each with a switch of its own. One from Dokploy then waits for a command, which takes the place of the
- * steps here.
+ * The switch before it happens (ADR 0025): what will be done, in order, with every record it changes, for all
+ * environments of the move that are not here yet. It runs on the server; the panel follows it. `several`: the move has
+ * several environments, so one alone is named. `rest` leaves out the one in view, which is here. One from Dokploy then
+ * waits for a command, which takes the place of the steps here.
  */
 @Composable
-fun SwitchDialog(follow: MoveFollow, environment: String?, env: MoveEnvironment) {
+fun SwitchDialog(follow: MoveFollow, move: Move, several: Boolean, rest: Boolean) {
     var waits by remember { mutableStateOf(false) }
-    if (waits) SwitchCommandDialog(follow, env.environmentId) else SwitchReview(follow, environment, env) { waits = true }
+    if (waits) SwitchCommandDialog(follow, move.env.environmentId) else SwitchReview(follow, move, several, rest) { waits = true }
+}
+
+/** An environment that this can move. `unwell`: services that do not answer here yet; it is left out at first. */
+private class Target(val id: UUID, val name: String, val move: Move, val unwell: List<String> = emptyList()) {
+    val note: String? get() = if (unwell.isEmpty()) null else "${ImportWords.names(unwell)} ${if (unwell.size > 1) "are" else "is"} not online here"
+}
+
+/** The one in view first, and with it, or in its place, the others that are not here yet. */
+private fun movable(follow: MoveFollow, move: Move, rest: Boolean): List<Target> {
+    val others = move.along.map { Target(it.id, it.name, it.move, it.unwell) }
+    val inView = Target(move.env.environmentId, follow.project.environment?.name.orEmpty(), move)
+    val free = if (rest) others else listOf(inView).filter { move.env.canSwitch } + others.filter { move.domains.isNotEmpty() }
+    // With none left, the plan of the one in view says what stands in the way.
+    return free.ifEmpty { listOf(inView) }
 }
 
 /** `waits`: it runs, and waits for the command of the copy. */
 @Composable
-private fun SwitchReview(follow: MoveFollow, environment: String?, env: MoveEnvironment, waits: () -> Unit) {
+private fun SwitchReview(follow: MoveFollow, move: Move, several: Boolean, rest: Boolean, waits: () -> Unit) {
     val route = LocalHome.current.route
     val dismiss = LocalDismiss.current
+    val toasts = LocalToasts.current
     val wide = LocalWide.current
-    var plan by remember { mutableStateOf<SwitchPlan?>(null) }
+    // While it starts them they stand still: one that has started is no longer among the rest.
+    var working by remember { mutableStateOf<List<Target>?>(null) }
+    // The dialog was left: nothing new is started.
+    var left by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { left = true } }
+    var plans by remember { mutableStateOf(emptyMap<UUID, SwitchPlan>()) }
+    // Which ones go. It is settled as each comes into the list: after that only a person turns one on, so nothing moves that was not looked at.
+    var picked by remember { mutableStateOf(emptyMap<UUID, Boolean>()) }
     var failure by remember { mutableStateOf<String?>(null) }
     // What went wrong when it was pressed.
     var refused by remember { mutableStateOf<String?>(null) }
@@ -85,59 +114,92 @@ private fun SwitchReview(follow: MoveFollow, environment: String?, env: MoveEnvi
     // Null until it is known, and where nobody needs to know.
     var cloudflare by remember { mutableStateOf<Boolean?>(null) }
 
-    suspend fun read() {
-        try { plan = follow.plan(); failure = null } catch (e: CancellationException) { throw e } catch (e: Exception) { if (plan == null) failure = e.words }
+    val targets = working ?: movable(follow, move, rest)
+    val latest by rememberUpdatedState(targets)
+    fun blocks(one: Target) = plans[one.id]?.blocker != null
+    /** Only what is not known yet, or has something in its way, and `again`: a plan that was looked at stays as it was. */
+    suspend fun read(again: List<UUID> = emptyList()) {
+        if (working != null) return
+        val all = latest
+        try {
+            val new = all.filter { it.id in again || it.id !in plans || blocks(it) }.associate { it.id to follow.plan(it.id) }
+            if (working != null) return
+            plans = plans + new
+            val blocked = all.filter(::blocks)
+            if (blocked.size == all.size) refused = null else picked = picked + blocked.associate { it.id to false }
+            failure = null
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { if (all.any { it.id !in plans }) failure = e.words }
     }
-    LaunchedEffect(follow) { read() }
-    val blocked = plan?.blocker != null
+    // Another one may only be known by now.
+    LaunchedEffect(targets.map { it.id }) {
+        picked = latest.associate { it.id to it.unwell.isEmpty() } + picked
+        read()
+    }
     // What stands in the way ends by itself, also what came up only when it was pressed.
-    LaunchedEffect(blocked) {
-        if (blocked) refused = null
-        while (plan?.blocker != null) { delay(3000); read() }
-    }
+    LaunchedEffect(targets.any(::blocks)) { while (latest.any(::blocks)) { delay(3000); read() } }
+
+    val isRead = targets.all { it.id in plans }
+    val going = if (isRead) targets.filter { !blocks(it) && (targets.size == 1 || picked[it.id] == true) } else emptyList()
+    // Each environment starts with what is best for it.
+    val parts = going.map { one -> plans.getValue(one.id).let { SwitchPlan.Part(one.name, it, pause = it.apps.isNotEmpty() && (chosen ?: it.pausesAtFirst(copy))) } }
+    val plan = SwitchPlan.together(parts.map { it.plan })
+    // Nothing can go while each of them has something in its way.
+    val blocker = if (isRead && targets.all(::blocks)) plans[targets[0].id]?.blocker else null
     val notes = plan?.domains.orEmpty().any { it.note != null }
     LaunchedEffect(notes) { if (notes && cloudflare == null) cloudflare = attempt { follow.project.client.get<Cloudflare>("/settings/cloudflare") }?.connected }
 
-    val known = plan
     // Without a domain there is nobody to lead here: it brings the data once more.
-    val leads = known?.domains?.isEmpty() != true
-    val pause = known != null && known.apps.isNotEmpty() && (chosen ?: known.pausesAtFirst(copy))
-    val from = known?.from ?: MoveSource.Railway
-    val needsToken = known != null && known.needsToken(pause, owes = !env.cutover?.stopped.isNullOrEmpty())
-    val steps = remember(known, pause, copy) { known?.steps(pause, env.lastCopyTook(from), copy).orEmpty() }
+    val leads = targets.any { it.move.domains.isNotEmpty() }
+    val place = targets[0].name.takeIf { several && targets.size == 1 }
+    val pause = parts.any { it.pause }
+    val from = move.from
+    val needsToken = plan?.needsToken(pause, owes = going.any { !it.move.env.cutover?.stopped.isNullOrEmpty() }) == true
+    val steps = SwitchPlan.steps(parts, going.mapNotNull { it.move.env.lastCopyTook(from) }.maxOrNull(), copy)
     val choices = buildMap<SwitchPlan.Kind, (Boolean) -> Unit> {
         put(SwitchPlan.Kind.Pause) { chosen = it }
-        if (from == MoveSource.Dokploy && known?.copied == true) put(SwitchPlan.Kind.Copy) {
+        if (from == MoveSource.Dokploy && plan?.copied == true) put(SwitchPlan.Kind.Copy) {
             copy = it
             // Without a copy a pause saves nothing, so it goes off too; it can still be turned on.
             if (chosen == true) chosen = null
         }
     }
-    val ready = known != null && known.blocker == null
 
-    DialogFrame(if (leads) "Switch${environment?.let { " $it" }.orEmpty()} to Servera" else "Copy${environment?.let { " $it’s" } ?: " the"} Data a Last Time", actions = listOf({ CancelButton() }, {
-        WorkButton(if (leads) "Switch" else if (pause) "Pause and Copy" else "Copy", Kind.Primary, if (wide) Scale.Regular else Scale.Tall, fill = !wide, enabled = ready && (!needsToken || token.isNotBlank())) {
-            if (known == null) return@WorkButton
-            refused = null
-            try {
-                follow.begin(known, pause, token.said, copy)
-                if (steps.any { it.id == SwitchPlan.Kind.Command }) waits() else dismiss()
-            } catch (e: CancellationException) { throw e } catch (e: Exception) {
-                refused = e.words
+    /** One that does not start leaves those before it running, and is named. */
+    suspend fun begin() {
+        refused = null
+        working = targets
+        going.zip(parts).forEachIndexed { i, (one, part) ->
+            if (left) return
+            try { follow.begin(part.plan, one.id, part.pause, token.said, copy) } catch (e: CancellationException) { working = null; throw e } catch (e: Exception) {
+                val said = (if (targets.size > 1) "${one.name}: " else "") + e.words
+                if (left) { toasts?.fail(said); return }
+                refused = said
+                working = null
                 // The records are others by now: they are read again.
-                if ((e as? APIError)?.status == 409) read()
+                if ((e as? APIError)?.status == 409) read(going.drop(i).map { it.id })
+                return
             }
         }
+        if (left) return
+        if (steps.any { it.id == SwitchPlan.Kind.Command }) waits() else dismiss()
+    }
+
+    DialogFrame(if (leads) "Switch${place?.let { " $it" }.orEmpty()} to Servera" else "Copy${place?.let { " $it’s" } ?: " the"} Data a Last Time", actions = listOf({ DialogButton("Cancel", leaves = true) { left = true; dismiss() } }, {
+        WorkButton(if (leads) "Switch" else if (pause) "Pause and Copy" else "Copy", Kind.Primary, if (wide) Scale.Regular else Scale.Tall, fill = !wide, enabled = plan != null && (!needsToken || token.isNotBlank())) { begin() }
     })) {
         val problem = failure
-        if (known?.blocker != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (blocker != null) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             // For Dokploy it can also be something that only a person ends.
             if (from == MoveSource.Railway) Dot(Tone.Warning, busy = true)
-            Text(known.blocker.orEmpty(), Step.Body, ink = Inks.FgMuted)
+            Text(blocker, Step.Body, ink = Inks.FgMuted)
         }
-        else if (known != null) {
+        else if (isRead) {
+            val note = targets[0].note
+            if (targets.size > 1) Pane(modifier = Modifier.padding(bottom = 16.dp)) {
+                for (one in targets) key(one.id) { SwitchRow(one.name, one in going, plans[one.id]?.blocker ?: one.note, enabled = !blocks(one)) { picked = picked + (one.id to it) } }
+            } else if (note != null) Text(note, Step.Body, ink = Inks.FgMuted, modifier = Modifier.padding(bottom = 16.dp))
             if (needsToken) Column(Modifier.padding(bottom = 24.dp)) { MoveTokenField(token, from.tokenNote, from = from) { token = it } }
-            Pane {
+            if (steps.isNotEmpty()) Pane {
                 steps.forEachIndexed { i, step ->
                     val on = when (step.id) { SwitchPlan.Kind.Pause -> pause; SwitchPlan.Kind.Copy -> copy; else -> true }
                     PlannedStep(i + 1, step, on, choices[step.id], cloudflare) { dismiss(); route.openSettings(SettingsPane.Domains) }

@@ -113,7 +113,17 @@ private fun moving(follow: MoveFollow): Moving? {
     val switches = follow.dokploy.switches == true
     // A command is waited for only so long.
     val out = env.command != null && env.commandOut(now(Duration.ofSeconds(10)))
-    return remember(migration, env, services, switches, out) { Move.read(env, services, from, switches)?.let { Moving(follow, migration, it) } }
+    val environments = follow.project.environments
+    val (elsewhere, known) = follow.elsewhere to follow.knowsOthers
+    return remember(migration, env, services, switches, out, environments, elsewhere, known) {
+        val move = Move.read(env, services, from, switches)
+        // "Finish the move" is not said before the others are known.
+        if (move == null || move.current.id == Move.Kind.Finish && !known) null
+        // Each is read with its own services. One that was deleted here is left out.
+        else Moving(follow, migration, move.with(migration.environments.filter { it.environmentId != env.environmentId }.mapNotNull { other ->
+            environments.firstOrNull { it.id == other.environmentId }?.let { here -> elsewhere[here.id]?.let { Move.read(other, it, from, switches) }?.let { Move.Other(here.id, here.name, it) } }
+        }))
+    }
 }
 
 /**
@@ -194,7 +204,8 @@ private fun MoveMenu(m: Moving) {
     val railway = move.from == MoveSource.Railway
     // The step waits on for records that are changed by hand.
     val switched = move.env.cutover?.state == "switched" || last?.state == Move.State.Done
-    val switches = rights.switches && move.domains.isNotEmpty() && move.startedEmpty.isEmpty() && last?.state == Move.State.Later
+    // One that did not end well is moved back first.
+    val switches = rights.switches && move.env.canSwitch && move.domains.isNotEmpty() && move.startedEmpty.isEmpty() && last?.state == Move.State.Later
     // The step has no button while something runs, though its command may have been broken off.
     val broken = rights.manages && !railway && !acting && move.data.any { it.state == "running" }
     val copies = rights.manages && !acting && !switched && move.data.isNotEmpty() && (now != Move.Kind.Data || !railway && move.data.any { it.state == "done" })
@@ -214,9 +225,10 @@ private fun MoveMenu(m: Moving) {
 @Composable
 private fun MoveQuestions(m: Moving) {
     val asking = m.follow.asking ?: return
-    Dialog({ m.follow.asking = null }, if (asking in setOf(MoveFollow.Question.Switch, MoveFollow.Question.Command, MoveFollow.Question.Missing, MoveFollow.Question.All)) DialogSize.Large else DialogSize.Small) {
+    Dialog({ m.follow.asking = null }, if (asking in setOf(MoveFollow.Question.Switch, MoveFollow.Question.Rest, MoveFollow.Question.Command, MoveFollow.Question.Missing, MoveFollow.Question.All)) DialogSize.Large else DialogSize.Small) {
         when (asking) {
-            MoveFollow.Question.Switch -> SwitchDialog(m.follow, if (m.migration.environments.size > 1) m.follow.project.environment?.name else null, m.move.env)
+            MoveFollow.Question.Switch -> SwitchDialog(m.follow, m.move, several = m.migration.environments.size > 1, rest = false)
+            MoveFollow.Question.Rest -> SwitchDialog(m.follow, m.move, several = true, rest = true)
             MoveFollow.Question.Command -> SwitchCommandDialog(m.follow, m.move.env.environmentId)
             MoveFollow.Question.Copy -> CopyQuestion(m)
             MoveFollow.Question.Missing, MoveFollow.Question.All -> MoveCommandDialog(m.follow, m.move, asking == MoveFollow.Question.All)
@@ -250,7 +262,7 @@ private fun FinishQuestion(m: Moving) {
     val dismiss = LocalDismiss.current
     val toasts = LocalToasts.current
     val from = m.move.from.title
-    val elsewhere = m.move.domains.filter { !it.here }.map { it.domain.hostname }
+    val elsewhere = m.move.elsewhere
     val first = if (elsewhere.isEmpty()) "" else "Visitors of ${ImportWords.names(elsewhere)} still go to $from. "
     QuestionFrame(
         "Finish the Move?", "Finish", danger = false,
@@ -306,6 +318,7 @@ private fun MoveSteps(m: Moving, leave: () -> Unit) {
                             Move.Kind.Data -> DataStep(m) { open(it) }
                             Move.Kind.Services -> HealthStep(m) { open(it) }
                             Move.Kind.Switch -> SwitchStep(m) { open(it, networking = true) }
+                            Move.Kind.Others -> OthersStep(m, leave) { open(it, networking = true) }
                             Move.Kind.Finish -> FinishStep(m) { open(it, networking = true) }
                         }
                     }
@@ -437,15 +450,43 @@ private fun switchSaid(co: MoveEnvironment.Cutover?, move: Move): String {
     else if (move.domains.isEmpty()) "So that nothing written on ${move.from.title} since is lost" else "Visitors still go to ${move.from.title}"
 }
 
+/** The switch stands without Cloudflare's proxy, so a proxy that stayed off is told, not undone. */
+@Composable
+private fun ProxyOff(move: Move, open: (UUID) -> Unit) {
+    val without = move.withoutProxy
+    if (without.isNotEmpty()) Text(
+        AnnotatedString("Cloudflare’s proxy could not be turned back on for ") + sentence(without.map { it.domain.hostname to { open(it.service) } }), Step.Caption, ink = Inks.Warning, modifier = Modifier.padding(bottom = 6.dp),
+    )
+}
+
+/** The other environments that are not here yet, each a way to its own steps. */
+@Composable
+private fun OthersStep(m: Moving, leave: () -> Unit, open: (UUID) -> Unit) {
+    val home = LocalHome.current
+    val move = m.move
+    ProxyOff(move, open)
+    for (other in move.others) key(other.id) {
+        Row(
+            Modifier.fillMaxWidth().pressRow { leave(); home.route.go { it.copy(environment = other.id) } }.heightIn(min = if (LocalWide.current) 28.dp else 40.dp), Arrangement.spacedBy(8.dp), Alignment.CenterVertically,
+        ) {
+            Text(other.name, Step.Caption, ink = Inks.Fg, lines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(other.word, Step.Caption, ink = if (other.failed) Inks.Danger else Inks.FgMuted, lines = 1)
+            Icon(Icons.ChevronRight, 14.dp, Inks.FgSubtle)
+        }
+    }
+    val along = move.along
+    val stands = move.env.cutover?.canMoveBack == true
+    if (MoveRights(home.session).switches && (along.isNotEmpty() || stands)) Actions {
+        if (along.isNotEmpty()) Button(if (along.any { it.move.domains.isNotEmpty() }) "Switch…" else "Copy…", Kind.Primary, Scale.Small) { m.follow.asking = MoveFollow.Question.Rest }
+        if (stands) Button("Move Back…", scale = Scale.Small) { m.follow.asking = MoveFollow.Question.Back }
+    }
+}
+
 @Composable
 private fun FinishStep(m: Moving, open: (UUID) -> Unit) {
     val context = LocalContext.current
     val rights = MoveRights(LocalHome.current.session)
-    // The switch stands without Cloudflare's proxy, so a proxy that stayed off is told, not undone.
-    val without = m.move.withoutProxy
-    if (without.isNotEmpty()) Text(
-        AnnotatedString("Cloudflare’s proxy could not be turned back on for ") + sentence(without.map { it.domain.hostname to { open(it.service) } }), Step.Caption, ink = Inks.Warning, modifier = Modifier.padding(bottom = 6.dp),
-    )
+    ProxyOff(m.move, open)
     val empty = if (m.follow.dokploy.copies == false) emptyList() else m.move.startedEmpty
     if (empty.isNotEmpty()) Quiet(startedWithout(m.follow, empty), Modifier.padding(bottom = 8.dp))
     val co = m.move.env.cutover

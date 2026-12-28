@@ -112,6 +112,8 @@ data class MoveEnvironment(val environmentId: Id, val services: List<Service> = 
     }
     /** The databases and folders that a switch copies right now. */
     val copyingNow: List<String> get() = data.filter { it.state == "running" }.map { it.name }
+    /** A switch may begin: none runs or is done, and none that failed left something to move back. */
+    val canSwitch: Boolean get() = cutover == null || cutover.state == "moved-back" || cutover.state == "failed" && !cutover.canMoveBack
     val isBusy: Boolean get() = cutover?.acts == true || copies.any { it.state == "running" } || commandOut()
     /**
      * A command was made since the one that was to expire then, on another device or by somebody else: only the last one
@@ -129,8 +131,8 @@ data class MoveEnvironment(val environmentId: Id, val services: List<Service> = 
 }
 
 /** The move of one environment, read with the services it is about. */
-class Move private constructor(val env: MoveEnvironment, ours: List<CanvasService>, val from: MoveSource, switches: Boolean, now: Instant) {
-    enum class Kind { Bring, Data, Services, Switch, Finish }
+class Move private constructor(val env: MoveEnvironment, ours: List<CanvasService>, val from: MoveSource, private val switches: Boolean, private val now: Instant) {
+    enum class Kind { Bring, Data, Services, Switch, Others, Finish }
     enum class State { Done, Now, Later }
 
     /** `detail`: the numbers behind it, for whoever wants them. */
@@ -144,11 +146,18 @@ class Move private constructor(val env: MoveEnvironment, ours: List<CanvasServic
     }
     data class Address(val id: UUID, val name: String, val url: String)
 
-    val steps: List<Step>
+    var steps: List<Step>
+        private set
     val done: Int
     val current: Step get() = steps[done]
     /** Work is under way, or something went wrong. */
-    val tone: Tone?
+    var tone: Tone?
+        private set
+    /** Nothing of this environment is left to lead here. */
+    val over: Boolean
+    /** The other environments of the same move where something is. */
+    var others: List<Other> = emptyList()
+        private set
     /** What the data step is made of. */
     val data: List<Copying> = if (from == MoveSource.Dokploy) sent(env, ours, now) else env.data
     /** A command for Dokploy's server is out, and more is to come of it. */
@@ -199,14 +208,44 @@ class Move private constructor(val env: MoveEnvironment, ours: List<CanvasServic
         }
         done = list.indexOfFirst { !it.second }
         steps = list.mapIndexed { i, (step, _) -> Step(step.first, step.second, if (i < done) State.Done else if (i == done) State.Now else State.Later, step.third.takeIf { i < done }) }
+        over = list.firstOrNull { (step, _) -> step.first == Kind.Switch }?.second ?: true
         val broken = problems.any { it.condition.word.tone == Tone.Danger || it.condition.lastFailed == true }
         tone = when (steps[done].id) {
             Kind.Data -> if (data.any { it.state == "failed" }) Tone.Danger else if (waiting || data.any { it.state == "running" }) Tone.Warning else null
             Kind.Services -> if (broken) Tone.Danger else if (busy) Tone.Warning else null
             Kind.Switch -> if (failed && co?.isCancelled != true) Tone.Danger else if (acting) Tone.Warning else null
-            Kind.Bring, Kind.Finish -> null
+            Kind.Bring, Kind.Others, Kind.Finish -> null
         }
     }
+
+    /** Another environment of the same move, where something still leads to where it comes from. */
+    class Other(val id: UUID, val name: String, val move: Move) {
+        private val cutover = move.env.cutover
+        val failed: Boolean = cutover?.state == "failed" && !cutover.isCancelled
+        /** How it stands, in a word. */
+        val word: String get() = when (cutover?.state) {
+            "running" -> "Switching"
+            "moving-back" -> "Moving back"
+            "switched" -> "Records to change"
+            else -> if (failed) "Failed" else "Not switched"
+        }
+        /** Services that do not answer here yet. */
+        val unwell: List<String> get() = move.services.filter { !it.condition.serves && it.condition.now != "stopped" }.map { it.service.name }
+    }
+
+    /** The move is not over with the environment in view: before it is finished, the others are switched too. */
+    fun with(all: List<Other>): Move = Move(env, services, from, switches, now).also { move ->
+        val left = all.filter { !it.move.over }
+        move.others = left
+        if (left.isEmpty() || current.id != Kind.Finish) return@also
+        move.steps = steps.take(done) + Step(Kind.Others, if (left.size > 1) "Switch the other environments" else "Switch ${left[0].name}", State.Now) + steps.drop(done).map { it.copy(state = State.Later) }
+        move.tone = if (left.any { it.failed }) Tone.Danger else if (left.any { it.move.env.cutover?.acts == true }) Tone.Warning else null
+    }
+
+    /** The other environments that one switch moves along. From Dokploy each needs a command of its own on the server. */
+    val along: List<Other> get() = if (from == MoveSource.Railway) others.filter { it.move.env.canSwitch } else emptyList()
+    /** Its own domains whose visitors still go where it comes from, in every environment. */
+    val elsewhere: List<String> get() = (domains + others.flatMap { it.move.domains }).filter { !it.here }.map { it.domain.hostname }
 
     /** What a new command is for: each service that something is missing of, or all when nothing is. */
     val missing: List<Copying> get() {
@@ -353,7 +392,32 @@ data class SwitchPlan(
         if (hand.isNotEmpty()) add(Step(Kind.Hand, if (isEmpty()) "Change these records yourself" else "Then change these records yourself", domains = hand))
     }
 
+    /** An environment of the move with what it does there: each pauses its own apps, or does not. */
+    data class Part(val name: String, val plan: SwitchPlan, val pause: Boolean)
+
     companion object {
+        /** What a switch of several environments does: the same steps, for all of them at once. */
+        fun together(plans: List<SwitchPlan>): SwitchPlan? = plans.firstOrNull()?.let { first ->
+            fun all(of: (SwitchPlan) -> List<String>) = plans.flatMap(of).distinct()
+            SwitchPlan(
+                all { it.apps }, all { it.databases }, plans.flatMap { it.domains }, first.blocker.takeIf { plans.size == 1 }, first.hasToken, first.source,
+                copied = plans.all { it.copied == true }, global = all { it.global.orEmpty() },
+            )
+        }
+
+        /** The steps of a switch of several environments. */
+        fun steps(parts: List<Part>, copyTook: Duration?, copy: Boolean = true): List<Step> {
+            val (paused, rest) = parts.partition { it.pause }
+            val steps = together(parts.map { it.plan })?.steps(paused.isNotEmpty(), copyTook, copy).orEmpty()
+            val others = rest.filter { it.plan.apps.isNotEmpty() }
+            // Only some: then it is said which, and what that means for the rest.
+            val note = together(paused.map { it.plan })?.steps(true, copyTook, copy)?.firstOrNull { it.id == Kind.Pause }?.note
+            if (others.isEmpty() || note == null) return steps
+            val losing = others.filter { copy && it.plan.databases.isNotEmpty() }.map { it.name }
+            val said = "Only ${ImportWords.names(paused.map { it.name })}: ${note.replaceFirstChar { it.lowercase() }}" + if (losing.isEmpty()) "" else ". What is written in ${ImportWords.names(losing)} meanwhile is left behind"
+            return steps.map { if (it.id == Kind.Pause) it.copy(note = said) else it }
+        }
+
         /** "about a minute", "about 12 minutes", "about 3 hours": as far as anyone can know. */
         fun about(time: Duration): String {
             val minutes = (time.toMillis() / 60_000.0).roundToInt()
@@ -393,7 +457,7 @@ class SwitchCommands private constructor(private val of: Map<UUID, One>) {
     fun after(migration: Migration?) = SwitchCommands(of.filterKeys { id -> migration?.environments.orEmpty().any { it.environmentId == id && it.cutover?.waitsForCommand == true } })
 }
 
-/** What a move is asked for and told. Every change answers with the whole move; `query` names the environment in view. */
+/** What a move is asked for and told. Every change answers with the whole move; `query` names the environment. */
 class MoveCalls(private val client: APIClient, project: UUID, private val query: Map<String, String>) {
     private val path = "/projects/$project/migration"
 

@@ -338,7 +338,8 @@ class MoveTest {
         assertEquals(null, read(""""source":"coolify" """).from)
     }
 
-    private fun at(e: MoveEnvironment, vararg services: CanvasService) = Move.read(e, services.toList())?.let { "${it.current.id.name.lowercase()} ${it.done}/${it.steps.size}${it.tone?.let { t -> " ${t.name.lowercase()}" }.orEmpty()}" }
+    private fun at(e: MoveEnvironment, vararg services: CanvasService) = Move.read(e, services.toList())?.let(::said)
+    private fun said(move: Move) = move.let { "${it.current.id.name.lowercase()} ${it.done}/${it.steps.size}${it.tone?.let { t -> " ${t.name.lowercase()}" }.orEmpty()}" }
 
     @Test fun standsAtTheFirstStepThatIsNotDone() {
         assertEquals(null, at(env()))
@@ -359,6 +360,45 @@ class MoveTest {
         fun e(state: String) = env(copy("db", "running"), cutover = cutover(state))
         assertEquals(listOf("switch 3/5 warning", "switch 3/5 danger", "switch 3/5 warning", "data 1/5 warning"), listOf("running", "failed", "moving-back", "moved-back").map { at(e(it), *broken) })
         assertEquals("Move back to Railway", Move.read(e("moving-back"), broken.toList())?.current?.title)
+    }
+
+    /** Production is here, staging is not: one switch moves both, and the move is not over with one of them. */
+    @Test fun leadsToTheOtherEnvironments() {
+        val done = copy("db")
+        val production = Move.read(env(done, cutover = cutover("switched")), listOf(service("web", domains = here), db))!!
+        fun other(cutover: MoveEnvironment.Cutover? = null, name: String = "staging") = Move.Other(id(name), name, Move.read(env(done, cutover = cutover), listOf(web, db))!!)
+        val away = other()
+        assertEquals(true to false, production.over to away.move.over)
+        val left = production.with(listOf(away))
+        assertEquals("others 4/6" to "Switch staging", said(left) to left.current.title)
+        assertEquals(listOf("staging") to listOf(shop), left.along.map { it.name } to left.elsewhere)
+        assertEquals(listOf(Move.Kind.Bring, Move.Kind.Data, Move.Kind.Services, Move.Kind.Switch, Move.Kind.Others, Move.Kind.Finish), left.steps.map { it.id })
+        assertEquals(listOf(Move.Kind.Others), left.steps.filter { it.state == Move.State.Now }.map { it.id })
+        assertEquals("Switch the other environments", production.with(listOf(away, other(name = "test"))).current.title)
+        // With all of them here it is over.
+        assertEquals("finish 4/5", said(production.with(listOf(Move.Other(id("staging"), "staging", production)))))
+        // Before the one in view is switched, the others only go along.
+        val both = away.move.with(listOf(away))
+        assertEquals(said(away.move) to 1, said(both) to both.along.size)
+        for ((cutover, word, goes) in listOf(
+            Triple(cutover("running"), "Switching warning", false), Triple(cutover("moving-back"), "Moving back warning", false), Triple(cutover("failed"), "Failed danger", true),
+            Triple(cutover("failed", stopped = listOf("web")), "Failed danger", false), Triple(cutover("failed").copy(cancelled = true), "Not switched", true), Triple(cutover("moved-back"), "Not switched", true),
+        )) {
+            val move = production.with(listOf(other(cutover)))
+            assertEquals(word to goes, "${move.others.single().word}${move.tone?.let { " ${it.name.lowercase()}" }.orEmpty()}" to move.along.isNotEmpty())
+            assertEquals(Move.Kind.Others, move.current.id)
+        }
+    }
+
+    @Test fun namesWhatIsNotOnlineInAnotherEnvironment() {
+        val move = Move.read(env(copy("db")), listOf(service("web", "down", domains = railway), service("db", "stopped")))!!
+        assertEquals(listOf("web"), Move.Other(id("staging"), "staging", move).unwell)
+    }
+
+    /** From Dokploy each environment needs a command of its own on the server, so none goes along. */
+    @Test fun switchesFromDokployOneByOne() {
+        val move = Move.read(env(copy("db")), listOf(web, db), MoveSource.Dokploy)!!
+        assertEquals(1 to 0, move.with(listOf(Move.Other(id("staging"), "staging", move))).let { it.others.size to it.along.size })
     }
 
     @Test fun isDoneOnceEveryDomainIsHere() {
@@ -420,6 +460,25 @@ class MoveTest {
         assertEquals("Down for about a minute" to "No downtime", plan.copy(databases = emptyList()).let { note(it) to note(it, false) })
         assertEquals("Down until you have changed the records below", note(plan.copy(domains = listOf(domain("c", "manual"))), took = Duration.ofSeconds(1)))
         assertEquals("Change these records yourself", plan.copy(apps = emptyList(), databases = emptyList(), domains = listOf(domain("c", "manual"))).steps(true, null).single().title)
+    }
+
+    @Test fun isOnePlanForSeveralEnvironments() {
+        val one = plan.copy(copied = true)
+        val two = plan.copy(apps = listOf("web", "worker"), blocker = "It runs", domains = listOf(domain("b", "cloudflare")))
+        assertEquals(SwitchPlan(listOf("web", "worker"), listOf("db"), one.domains + two.domains, null, true, copied = false, global = emptyList()), SwitchPlan.together(listOf(one, two)))
+        assertEquals("It runs", SwitchPlan.together(listOf(two))?.blocker)
+        assertEquals(null, SwitchPlan.together(emptyList()))
+    }
+
+    @Test fun saysWhichOfSeveralEnvironmentsItPauses() {
+        fun note(vararg parts: SwitchPlan.Part) = SwitchPlan.steps(parts.toList(), null).firstOrNull { it.id == SwitchPlan.Kind.Pause }?.note
+        val production = SwitchPlan.Part("production", plan, true)
+        val paused = "own for about 2 minutes, so that nothing written there is lost"
+        assertEquals("D$paused", note(production, SwitchPlan.Part("staging", plan, true)))
+        assertEquals("Only production: d$paused", note(production, SwitchPlan.Part("staging", plan.copy(databases = emptyList()), false)))
+        assertEquals("Only production: d$paused. What is written in staging meanwhile is left behind", note(production, SwitchPlan.Part("staging", plan.copy(domains = listOf(domain("c", "manual"))), false)))
+        assertEquals("No downtime, but what is written there meanwhile is left behind", note(SwitchPlan.Part("production", plan, false)))
+        assertEquals(emptyList<SwitchPlan.Step>(), SwitchPlan.steps(emptyList(), null))
     }
 
     @Test fun pausesOnlyWhereThatSavesData() {

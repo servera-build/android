@@ -9,6 +9,8 @@ import build.servera.app.model.LiveChanges
 import build.servera.app.model.ProjectModel
 import build.servera.app.model.Session
 import build.servera.app.model.Store
+import build.servera.core.Canvas
+import build.servera.core.CanvasService
 import build.servera.core.add.Migration
 import build.servera.core.add.MoveCalls
 import build.servera.core.add.MoveCommand
@@ -25,8 +27,8 @@ import java.util.UUID
 /** The move of one project, read again while its map is in view. */
 @Stable
 class MoveFollow private constructor(val project: ProjectModel) {
-    /** `Missing` and `All`: what a command for Dokploy's server is to send. `Command`: the one a switch waits for. */
-    enum class Question { Switch, Command, Copy, Missing, All, Back, Finish }
+    /** `Rest`: a switch of the other environments alone, as the one in view is here. `Missing` and `All`: what a command for Dokploy's server is to send. `Command`: the one a switch waits for. */
+    enum class Question { Switch, Rest, Command, Copy, Missing, All, Back, Finish }
 
     var migration by mutableStateOf<Migration?>(null)
         private set
@@ -40,6 +42,16 @@ class MoveFollow private constructor(val project: ProjectModel) {
     /** When the switch began that was cancelled here: it notices a moment later. */
     var cancelled by mutableStateOf<Instant?>(null)
         private set
+    /** The services of each environment of the move, when it has several. */
+    var elsewhere by mutableStateOf(emptyMap<UUID, List<CanvasService>>())
+        private set
+    /** Every environment of the move was read: before that nobody knows whether it is over. */
+    val knowsOthers: Boolean get() {
+        val all = migration?.environments ?: return false
+        if (all.size < 2) return true
+        val here = project.environments.filter { e -> all.any { it.environmentId == e.id } }
+        return here.isNotEmpty() && here.all { it.id == project.environmentID || it.id in elsewhere }
+    }
     private val key = "move-open-${project.id}"
     private var shown by mutableStateOf(Store.settings.getBoolean(key, false))
     /** Whether the steps are open, on a wide window; kept for the next time. */
@@ -58,7 +70,9 @@ class MoveFollow private constructor(val project: ProjectModel) {
     suspend fun run(live: LiveChanges) {
         while (true) {
             try { read() } catch (e: CancellationException) { throw e } catch (_: Exception) { /* What is known stays. */ }
-            if (migration?.environments?.any { it.isBusy } == true) delay(2000) else live.wait(15, project.id)
+            readOthers()
+            val now = migration?.takeIf { it.finishedAt == null }
+            if (now != null && (now.environments.any { it.isBusy } || !knowsOthers)) delay(2000) else live.wait(15, project.id)
         }
     }
 
@@ -67,6 +81,13 @@ class MoveFollow private constructor(val project: ProjectModel) {
         val read = calls.read()
         if (read != null) dokploy = calls.dokploy(read, dokploy)
         if (began == turn) take(read)
+    }
+
+    private suspend fun readOthers() {
+        val move = migration?.takeIf { it.finishedAt == null && it.environments.size > 1 } ?: return
+        // The one in view too: another may come into view. One that was deleted here is left out.
+        for (id in move.environments.map { it.environmentId }) if (project.environments.any { it.id == id })
+            attempt { project.client.get<Canvas>("/projects/${project.id}/canvas", mapOf("environment" to "$id")) }?.let { elsewhere = elsewhere + (id to it.services) }
     }
 
     /** Each change answers with the whole move. */
@@ -117,10 +138,11 @@ class MoveFollow private constructor(val project: ProjectModel) {
     }
     suspend fun moveBack(token: String?) = change { moveBack(token) }
     suspend fun finish() = change { finish() }
-    suspend fun plan(): SwitchPlan = calls.plan()
-    suspend fun begin(plan: SwitchPlan, pause: Boolean, token: String?, copy: Boolean) {
-        project.environmentID?.let { commands = commands.without(it) }
-        change { begin(plan, pause, token, copy) }
+    suspend fun plan(of: UUID): SwitchPlan = calls(of).plan()
+    /** Each environment is a switch of its own. */
+    suspend fun begin(plan: SwitchPlan, of: UUID, pause: Boolean, token: String?, copy: Boolean) {
+        commands = commands.without(of)
+        change(calls(of)) { begin(plan, pause, token, copy) }
     }
 
     companion object { fun of(project: ProjectModel): MoveFollow = project.keep("move") { MoveFollow(project) } }
