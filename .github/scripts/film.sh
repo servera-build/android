@@ -47,7 +47,7 @@ film=$!
 sleep 2
 press --starts 'More for '
 press Redeploy
-press Redeploy
+press Deploy
 sleep 2
 adb shell input keyevent KEYCODE_HOME
 sleep 1
