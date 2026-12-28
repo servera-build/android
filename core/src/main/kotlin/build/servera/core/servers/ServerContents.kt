@@ -71,7 +71,14 @@ data class ServerContents(
 
     /** What takes the disk beside the volumes. `system`: Servera's own data. */
     @Serializable
-    data class Disk(val images: Double = 0.0, val buildCache: Double = 0.0, val system: Double = 0.0, val otherVolumes: Double = 0.0)
+    data class Disk(
+        val images: Double = 0.0, val buildCache: Double = 0.0, val system: Double = 0.0, val otherVolumes: Double = 0.0,
+        /** What removing unused images would free now; missing from a server that does not say. */
+        val freeable: Double? = null,
+    )
+
+    /** The words of the button that frees space, with how much there is to free where the server says it; null when there is nothing. */
+    val offer: String? get() = disk?.freeable.let { if (it == null) FREE else if (it > 0) "Free Up ${Format.bytes(it)}" else null }
 
     /** What goes for good when a server that nothing uses any more is removed. */
     val lost: String? get() {
@@ -83,6 +90,11 @@ data class ServerContents(
             names?.let { "$it can no longer be put back" },
         )
         return if (parts.isEmpty()) null else parts.joinToString(", and ") + "."
+    }
+
+    companion object {
+        /** The button of a server that does not say how much there is to free. */
+        const val FREE = "Free Up Space"
     }
 }
 
