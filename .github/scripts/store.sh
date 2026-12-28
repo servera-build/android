@@ -38,6 +38,8 @@ adb shell pm grant "$app" android.permission.POST_NOTIFICATIONS
 adb shell cmd uimode night yes
 adb shell settings put global sysui_demo_allowed 1
 clock 0938
+# The demo counts from when the app started, which was at another time.
+adb shell am force-stop "$app"
 clean
 signal
 
@@ -79,6 +81,8 @@ adb shell wm dismiss-keyguard
 
 adb shell "wm size 2560x1600; wm density 320"
 sleep 4
+bar exit
+clean
 signal
 shots tablet
 # Small again, as a phone that folds: nothing keeps the measures of the large screen.

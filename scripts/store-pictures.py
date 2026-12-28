@@ -52,12 +52,22 @@ img{{position:absolute;top:{top}px;left:{(width - wide) // 2}px;width:{wide}px;b
 </style><h1><span>{lead}</span>{line}{point}</h1><img src="{screen.as_uri()}">"""
 
 
+def without_carrier(screen, folder):
+    """The lock screen names the emulator's phone company: the wallpaper under it is drawn over the name."""
+    picture = Image.open(screen).convert("RGB")
+    wide, high = picture.width // 4, picture.width // 9
+    picture.paste(picture.crop((0, high, wide, high + 1)).resize((wide, high)), (0, 0))
+    picture.save(folder / "screen.png")
+    return folder / "screen.png"
+
+
 def make(job):
     kind, number, (name, lead, point) = job
     width, height = shapes[kind][:2]
     with tempfile.TemporaryDirectory() as folder:
         html, shot = Path(folder) / "page.html", Path(folder) / "page.png"
-        html.write_text(page(kind, screens / f"{kind}-{name}.png", lead, point))
+        screen = screens / f"{kind}-{name}.png"
+        html.write_text(page(kind, without_carrier(screen, Path(folder)) if name == "lock-screen" else screen, lead, point))
         subprocess.run([chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1", "--allow-file-access-from-files", f"--user-data-dir={folder}/profile",
                         f"--window-size={width},{height}", f"--screenshot={shot}", html.as_uri()], check=True, capture_output=True, timeout=90)
         (out / kind).mkdir(parents=True, exist_ok=True)
