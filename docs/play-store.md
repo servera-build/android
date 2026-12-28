@@ -73,7 +73,7 @@ The forms are the publisher's word to Google: read them against the version that
 3. Download its `release` and sign the bundle on the computer that has the upload key:
 
    ```sh
-   scripts/sign-release.sh <folder>/app-release-unsigned.aab
+   scripts/sign-release.sh <folder>/bundle/release/app-release.aab
    ```
 
    The key is in `~/.servera-android/upload.jks`, its password beside it. Neither goes into the repository, a workflow or

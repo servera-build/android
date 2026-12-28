@@ -17,6 +17,10 @@ class ManifestTest {
     /** The dashboard's page that asks for a passkey ends there. */
     @Test fun `the confirmation finds its way back`() = assertTrue("android:host=\"confirmed\"" in merged)
 
+    /** Asking for the camera makes it a must, and Google Play would hide the app from tablets without one. */
+    @Test fun `it can do without a camera`() =
+        assertTrue(Regex("android:name=\"android.hardware.camera\"\\s+android:required=\"false\"").containsMatchIn(merged))
+
     @Test fun `no library can send its usage to its maker`() {
         assertTrue("the code reader is in the app", "MlKitComponentDiscoveryService" in merged)
         assertFalse("TransportBackendDiscovery" in merged)
