@@ -23,6 +23,7 @@ press() { python3 "$here/press.py" "$@"; sleep 2; }
 see() { python3 "$here/press.py" --see "$@"; }
 stack() {
   SERVERA_SERVER_IMAGE=ghcr.io/servera-build/servera-server:$version SERVERA_AGENT_IMAGE=ghcr.io/servera-build/servera-agent:$version \
+    SERVERA_POSTGRES_IMAGE="ghcr.io/servera-build/servera-postgres:<major>-<version>" \
     docker compose -f "$servera/deploy/dev/compose.yaml" --env-file "$servera/deploy/dev/.env" "$@"
 }
 trap '[ $? = 0 ] || { picture failed; adb exec-out cat /sdcard/screen.xml >pictures/$kind-failed.xml; adb logcat -d | grep -E "Firebase|FirebaseMessaging|AndroidRuntime: (FATAL|Process|java|\s+at build)|ActivityManager.*$app" | tail -n 40; stack logs --tail=60 servera-server; }' EXIT
