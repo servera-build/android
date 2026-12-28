@@ -177,7 +177,7 @@ fun ServerView(
         Groups {
             Head(node, now, wide || !pushed, if (wide && pushed && others.isNotEmpty()) { { home.route.farther() } } else null) {
                 ServerMenuItems(
-                    node, node.uses(others.isNotEmpty(), node.buildsLost(others, servers.contents[node.id])), canMove, node.canBeHome(servers.home), servers.behind(node), ask = { asking = it }, add = add?.takeIf { others.isEmpty() }, free = ::free,
+                    node, node.uses(others.isNotEmpty(), node.buildsLost(others, servers.contents[node.id])), canMove, node.canBeHome(servers.home), servers.behind(node), ask = { asking = it }, add = add?.takeIf { others.isEmpty() }, offer = offer(servers.contents[node.id], freeing = false), free = ::free,
                     use = ::use,
                 )
             }
@@ -285,7 +285,7 @@ private fun Wrong(
         else if (away) PaneRow(meanwhile ?: "Offline", whole = true, trail = elsewhere.takeIf { waits })
         for (trouble in found) key(trouble.title, trouble.detail) {
             PaneRow(trouble.title, trouble.detail, whole = true, lead = { Dot(trouble.tone) }, trail = when (trouble.kind) {
-                ServerTrouble.Kind.Disk, ServerTrouble.Kind.DiskSoon -> { { FreeButton(node, freeing, free) } }
+                ServerTrouble.Kind.Disk, ServerTrouble.Kind.DiskSoon -> offer(contents, freeing)?.let { { FreeButton(node, it, freeing, free) } }
                 ServerTrouble.Kind.Version -> { { Button("Update…", scale = Scale.Small) { route.openSettings(SettingsPane.Updates) } } }
                 ServerTrouble.Kind.FailingDisk, ServerTrouble.Kind.Raid -> elsewhere.takeIf { canMove }
                 ServerTrouble.Kind.Mesh, ServerTrouble.Kind.Memory, ServerTrouble.Kind.Builds -> null
@@ -295,8 +295,11 @@ private fun Wrong(
     }
 }
 
+/** While it works the button stands, whatever the figure does meanwhile. */
+private fun offer(contents: ServerContents?, freeing: Boolean): String? = if (contents == null) ServerContents.FREE else contents.offer ?: ServerContents.FREE.takeIf { freeing }
+
 @Composable
-private fun FreeButton(node: ServerNode, working: Boolean, free: () -> Unit) = WorkButton("Free Up Space", scale = Scale.Small, goesOn = working, enabled = node.online) { free() }
+private fun FreeButton(node: ServerNode, words: String, working: Boolean, free: () -> Unit) = WorkButton(words, scale = Scale.Small, goesOn = working, enabled = node.online) { free() }
 
 // How full it is
 
@@ -394,7 +397,7 @@ private fun Takers(
     val shown = if (all || named.size <= FEW + 1) named else named.filterIndexed { i, taker -> i < FEW || taker.id == frees }
     @Composable fun freeable(taker: ServerTaker) {
         val said = freed?.let { if (it > 0) "${Format.bytes(it)} freed" else "Nothing to free" } ?: taker.figure
-        TextRow(taker.name, value = said, inLine = true, lead = { Mark(taker) }, trail = if (free == null) null else { { FreeButton(node, freeing, free) } })
+        TextRow(taker.name, value = said, inLine = true, lead = { Mark(taker) }, trail = if (free == null) null else offer(contents, freeing)?.let { { FreeButton(node, it, freeing, free) } })
     }
     Pane(if (list.isEmpty() || !node.online && measure != ServerMeasure.Disk) null else measure.label, Modifier.animateContentSize(Motion.panel())) {
         for (taker in shown) key(taker.id) {

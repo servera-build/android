@@ -75,14 +75,16 @@ fun ServerMenuItems(
     /** There is a newer Servera for it. */
     behind: Boolean, ask: (ServerQuestion) -> Unit,
     /** Offered where there is no list to add one to. */
-    add: (() -> Unit)?, free: () -> Unit, use: (ServerUse) -> Unit,
+    add: (() -> Unit)?,
+    /** What there is to free, in the button's words; null when there is nothing. */
+    offer: String?, free: () -> Unit, use: (ServerUse) -> Unit,
 ) {
     val route = LocalHome.current.route
     @Composable fun command() = MenuItem("New Join Command…") { ask(ServerQuestion.Command) }
     if (!node.joining) {
         MenuSection(first = true) {
             MenuItem("Details") { ask(ServerQuestion.Details) }
-            MenuItem("Free Up Space", enabled = node.online, onClick = free)
+            if (offer != null) MenuItem(offer, enabled = node.online, onClick = free)
             if (behind) MenuItem("Update…") { route.openSettings(SettingsPane.Updates) }
         }
         if (uses.isNotEmpty() || canMove || !node.leads) MenuSection {

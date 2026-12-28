@@ -1,5 +1,6 @@
 package build.servera.core.servers
 
+import build.servera.core.Format
 import build.servera.core.Json
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -40,6 +41,14 @@ class ServerTakersTest {
         assertEquals(ServerTaker.IMAGES, list.first().id)
         assertEquals(28.5 * gb, list.last().amount, 0.0)
         assertEquals(list.size, list.map { it.id }.toSet().size)
+    }
+
+    @Test fun whatThereIsToFree() {
+        fun disk(more: String) = contents(""""others":[],"disk":{"images":1,"buildCache":0,"system":0,"otherVolumes":0$more}""").offer
+        assertEquals("Free Up ${Format.bytes(13.0 * gb)}", disk(""","freeable":${13 * gb}"""))
+        assertEquals(null, disk(""","freeable":0"""))
+        // A server that does not say is offered the button as before.
+        assertEquals("Free Up Space", disk(""))
     }
 
     @Test fun anOlderInstallation() {
