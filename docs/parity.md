@@ -20,8 +20,8 @@ Mac's.
   grows into the page.
 - **Deploy progress is asked for.** A notification follows a deployment for up to an hour, and the phone asks
   every 4 seconds at first, every 30 after ten minutes; on iOS a Live Activity is told by the installation.
-- **Nothing pushes yet.** Everything up to the transport is here; what the relay has to add is in
-  [push.md](push.md). Until then Settings does not offer notifications for this device.
+- **Google carries the notifications,** not Apple: [push.md](push.md). A build without a Firebase project does not
+  offer them.
 - **Where things are kept.** Secrets are sealed with a key in Android's Keystore; everything else that iOS keeps
   in UserDefaults is in SharedPreferences.
 - **Android's back** closes what is on top, then leaves the page for the one around it. It takes the place of
@@ -34,7 +34,7 @@ Mac's.
 
 Waiting for something outside this app:
 
-- Push notifications, and with them approving a sign-in from a notification (push.md).
+- Approving a sign-in from a notification.
 
 With a hardware keyboard:
 
@@ -150,7 +150,7 @@ the modules; everything else is in `app`.
 | MoveProgress | core/servicesettings Scale | ported |
 | OwnerCheck | model/OwnerCheck | ported |
 | PairingLink | core Installation | differs: also refuses an address with a user name in it |
-| PushRegistry | push/PushRegistry, PushTransport, core/push Grants | differs: no transport yet, so it reports that it is not possible |
+| PushRegistry | push/PushRegistry, PushTransport, core/push Grants | ported: Firebase in place of Apple's service |
 | ServiceNews |  | not on Android: only the Mac's notifier uses it |
 | Session | model/Session | ported |
 
@@ -540,7 +540,7 @@ the modules; everything else is in `app`.
 | --- | --- | --- |
 | ChannelDialogs | pages/settings/notifications/ChannelDialogs | ported |
 | ChannelKind | core/settings Channels | ported |
-| DeviceNotifications | pages/settings/notifications/DeviceNotifications | differs: hidden while there is no push transport |
+| DeviceNotifications | pages/settings/notifications/DeviceNotifications | ported |
 | NotificationsPane | pages/settings/notifications/NotificationsPane | ported |
 | TelegramChannel | pages/settings/notifications/TelegramChannel | ported |
 
@@ -681,4 +681,4 @@ the modules; everything else is in `app`.
 
 | Swift | Kotlin | State |
 | --- | --- | --- |
-| NotificationService | push/PushNotices | differs: ready to open a sealed notification, but nothing delivers one yet |
+| NotificationService | push/PushNotices | ported: `PushService` hands over what arrives, and the app shows it itself |

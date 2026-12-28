@@ -29,7 +29,8 @@ import kotlinx.coroutines.delay
  *   a service may be named instead of numbered.
  * - `--es show search|add|state|stop|delete|deleted|new-workspace|sign-out|connect|review` opens one of them over it.
  * - `--es show widget` asks the home screen to take the status widget, and `--es show notices` shows one
- *   notification of each kind, sealed and opened as an installation's is, and a deploy's in each phase.
+ *   notification of each kind, sealed and opened as an installation's is, and a deploy's in each phase. For the
+ *   pictures in the store, `trouble` shows a service that is down, and `deploys` one deploy under way and one done.
  * - `--es look light|dark|automatic` sets the appearance.
  */
 object DebugStart {
@@ -66,7 +67,9 @@ object DebugStart {
                 "connect" -> route.dialog = FrameDialog.Connect
                 "review" -> route.dialog = FrameDialog.Review
                 "widget" -> AppWidgetManager.getInstance(Store.context).requestPinAppWidget(ComponentName(Store.context, StatusWidgetReceiver::class.java), null, null)
-                "notices" -> if (PushNotices.ask()) { trial(home); DeployFollower.demo() }
+                "notices" -> if (PushNotices.ask()) { arrive(home, crashed, deployed); PushNotices.arrived(mapOf("i" to "${home.installation.id}", "e" to "AAAA")); DeployFollower.demo("building", "active", "failed", "held") }
+                "trouble" -> if (PushNotices.ask()) arrive(home, crashed)
+                "deploys" -> if (PushNotices.ask()) { arrive(home, deployed); DeployFollower.demo("building") }
                 "sync" -> route.dialog = FrameDialog.Sync
                 "new-environment" -> route.dialog = FrameDialog.NewEnvironment
             }
@@ -75,17 +78,17 @@ object DebugStart {
         }
     }
 
-    private fun trial(home: InstallationHome) {
+    /** What an installation sends: type, severity, title and body. */
+    private val crashed = listOf("deployment.crashed", "critical", "Crashed · api", "api (storefront/production) crashed: out of memory")
+    private val deployed = listOf("deployment.succeeded", "info", "Deployed · web", "web (storefront/production) deployed")
+
+    private fun arrive(home: InstallationHome, vararg messages: List<String>) {
         val id = home.installation.id
         val key = PushRegistry.key(id) ?: PushBox.makeKey().also { Vault.save("push-key-$id", it) }
-        listOf(
-            Triple("deployment.crashed", "Crashed · api" to "api (storefront/production) crashed: out of memory", "critical"),
-            Triple("deployment.succeeded", "Deployed · web" to "web (storefront/production) deployed", "info"),
-        ).forEach { (type, words, severity) ->
-            val plain = """{"v":1,"type":"$type","severity":"$severity","title":"${words.first}","body":"${words.second}","installation":"$id"}"""
+        for ((type, severity, title, body) in messages) {
+            val plain = """{"v":1,"type":"$type","severity":"$severity","title":"$title","body":"$body","installation":"$id"}"""
             PushNotices.arrived(mapOf("i" to "$id", "e" to Base64.encodeToString(PushBox.seal(plain.toByteArray(), PushBox.publicKey(key)), Base64.NO_WRAP)))
         }
-        PushNotices.arrived(mapOf("i" to "$id", "e" to "AAAA"))
     }
 
     private suspend fun named(text: String, model: InstallationModel): Place? {

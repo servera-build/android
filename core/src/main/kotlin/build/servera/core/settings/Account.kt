@@ -101,7 +101,8 @@ data class SignedIn(
         }
 
         /** An app is paired with its device's model: "iPhone 17 Pro", "iPad Air", "MacBook Pro", "Google Pixel 11". */
-        private fun appShape(model: String) = if (model.startsWith("Mac") || model.startsWith("iMac")) Shape.Laptop else if (model.startsWith("iPad") || "tablet" in model.lowercase()) Shape.Tablet else Shape.Phone
+        private val tablet = Regex("^iPad|\\b(Tablet|Pad|SM-[TX]\\d)", RegexOption.IGNORE_CASE)
+        private fun appShape(model: String) = if (model.startsWith("Mac") || model.startsWith("iMac")) Shape.Laptop else if (tablet.containsMatchIn(model)) Shape.Tablet else Shape.Phone
     }
 }
 

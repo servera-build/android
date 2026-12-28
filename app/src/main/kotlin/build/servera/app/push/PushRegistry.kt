@@ -1,7 +1,9 @@
 package build.servera.app.push
 
 import android.util.Base64
+import androidx.core.content.edit
 import build.servera.app.BuildConfig
+import build.servera.app.model.Store
 import build.servera.app.model.Vault
 import build.servera.app.model.client
 import build.servera.core.Installation
@@ -24,7 +26,7 @@ object PushRegistry {
     class NoRelay : Exception("This build of the app has no notification relay.")
 
     private val transport get() = PushTransport.installed
-    private val grants = Grants(BuildConfig.PUSH_RELAY)
+    private val relay = Grants(BuildConfig.PUSH_RELAY)
 
     /** Whether this build can be told anything. */
     val possible: Boolean get() = transport != null && BuildConfig.PUSH_RELAY.isNotEmpty()
@@ -39,7 +41,7 @@ object PushRegistry {
     suspend fun turnOn(installation: Installation, events: List<String>? = null): PhoneNotifications = withContext(Dispatchers.IO) {
         val address = (transport ?: throw NoRelay()).address()
         // A grant the relay forgot is replaced.
-        val grant = grant(installation.id)?.takeIf { grants.update(it, address) } ?: grants.create(address).also { Vault.save("push-grant-${installation.id}", it.toByteArray()) }
+        val grant = grant(installation.id)?.takeIf { relay.update(it, address) } ?: relay.create(address).also { Vault.save("push-grant-${installation.id}", it.toByteArray()) }
         val key = key(installation.id) ?: PushBox.makeKey().also { Vault.save("push-key-${installation.id}", it) }
         tell(installation, grant, key, events)
     }
@@ -63,12 +65,26 @@ object PushRegistry {
     suspend fun drop(installation: UUID) = withContext(Dispatchers.IO) {
         val grant = grant(installation)
         Vault.delete("push-grant-$installation"); Vault.delete("push-key-$installation")
-        if (grant != null) attempt { grants.drop(grant) }
+        if (grant != null) attempt { relay.drop(grant) }
         PushNotices.clear(installation)
+        if (grant != null && grants().isEmpty()) attempt { transport?.leave() }
+    }
+
+    /** The grants this phone holds, one for each installation that may notify it. */
+    private fun grants(): List<String> = Vault.names("push-grant-")
+
+    /** Whenever the app is opened: the push service wants to be asked again now and then, and a move the relay did not hear of is told once more. */
+    suspend fun refresh() = withContext(Dispatchers.IO) {
+        if (grants().isNotEmpty()) attempt { transport?.address() }?.let { moved(it) }
     }
 
     /** The push service gave the phone another address (a restore, a reinstall): every grant follows it. */
-    suspend fun moved(address: Map<String, String>, installations: List<UUID>) = withContext(Dispatchers.IO) {
-        installations.forEach { id -> grant(id)?.let { attempt { grants.update(it, address) } } }
+    suspend fun moved(address: Map<String, String>) = withContext(Dispatchers.IO) {
+        val now = address.toSortedMap().toString()
+        if (Store.settings.getString(ADDRESS, null) == now) return@withContext
+        // Kept only once every grant has it: what failed is tried again at the next start.
+        if (grants().map { name -> Vault.read(name)?.let { attempt { relay.update(it.decodeToString(), address) } } }.all { it != null }) Store.settings.edit { putString(ADDRESS, now) }
     }
+
+    private const val ADDRESS = "push-address"
 }

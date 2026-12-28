@@ -7,7 +7,7 @@ is here.
 
 ## Pairing
 
-The dashboard shows a QR code (**Settings → You → Connect iPhone or Mac**) that holds a link:
+The dashboard shows a QR code (**Settings → You → Connect a Phone or Mac**) that holds a link:
 
 ```
 servera://pair?url=https%3A%2F%2Fservera.example.com&id=<installation id>&code=<code>
@@ -85,7 +85,7 @@ dashboard, such as `at=/settings/backups` (`Servera/Model/Destination.swift`).
 
 The app does not ask the server from the background to make notifications of its own: many phones stop that to save
 power. The installation seals one for this phone and hands it to the [relay](https://github.com/servera-build/push),
-which speaks to Apple only so far. [push.md](push.md) has what is missing and how a message is opened.
+which speaks to Apple and to Firebase. [push.md](push.md) has how a message comes and is opened.
 
 ## Widget
 

@@ -1,93 +1,62 @@
-# Notifications: what is here, and what the relay has to add
+# Notifications
 
-The app is ready to be notified the way the iPhone app is (ADR 0077 in servera-build/servera), except for the
-one part that is not ours to add: the relay (servera-build/push) speaks to Apple's push service only. Until
-it also speaks to Firebase Cloud Messaging (FCM), this build has no way to be told, `PushRegistry.possible` is
-false, and Settings shows no switch it could not keep.
+An installation tells this phone what happened as it tells an iPhone
+([ADR 0077](https://github.com/servera-build/servera/blob/main/docs/adr/0077-phone-notifications.md),
+[ADR 0139](https://github.com/servera-build/servera/blob/main/docs/adr/0139-android-notifications-through-firebase.md)): it seals
+a notification for a key only the phone has, and hands it to the project's
+[relay](https://github.com/servera-build/push), which passes it on to Firebase Cloud Messaging (FCM). Neither
+the relay nor Google can read it, and the installation does not know what kind of phone it is for.
 
-Nothing changes for installations: they seal a notification for a public key and hand it to a relay with a
-grant, and do not know what kind of phone is behind it.
+## How one comes
 
-## What the relay has to add
+1. The person turns it on in **Settings → Notifications**. Only then `FirebaseTransport` registers the phone with
+   Google, which knows it by its **Firebase installation id** (FID). The registration tokens of older guides are
+   on their way out, and the manifest turns them off.
+2. `PushRegistry` asks the relay for a grant with `{"app": "android", "fid": "…"}`, makes a key for this
+   installation, and gives the installation the grant and the public key.
+3. What the installation seals arrives as a **data message**: `e` the sealed bytes in base64, `i` the installation.
+   Android shows nothing of it. `PushService` hands it to `PushNotices.arrived`, which opens it and shows it in the
+   app's own words and channels. One that does not open says "New notification".
+4. Google may give the phone another id. `onRegistered` tells the relay, and what could not be told is tried
+   again when the app is next opened.
+5. With the last installation's notifications turned off, the phone leaves Google's service again.
 
-1. **A second kind of address in a grant.** `POST /v1/grants` and `PUT /v1/grants` take, for `"app": "android"`,
-   a Firebase registration token in place of Apple's:
+The key for each installation is sealed by the Keystore. HPKE is DHKEM(X25519, HKDF-SHA256), HKDF-SHA256 and
+ChaCha20-Poly1305 with the info `servera push v1`, tested against RFC 9180's own vectors.
 
-   ```json
-   { "app": "android", "fcmToken": "…" }
-   ```
+Following a deploy that was begun on the phone needs none of this: the app asks the installation itself
+(`DeployFollower`), for up to an hour and less often the longer it takes.
 
-   Answers stay as they are: `201 {"grant": "…"}`, and `410` for a grant that is gone. There is no
-   `environment`, as Firebase has one world. Today the relay requires `apnsToken`.
+## The Firebase project
 
-2. **Sending through FCM's HTTP v1 API.** `POST /v1/push` with such a grant goes to
-   `https://fcm.googleapis.com/v1/projects/<project>/messages:send` with a service account's token, as a
-   **data message**, so that the app opens it before anything is shown:
+A build is given its project by three environment variables. They are in every copy of the app, so they are no
+secret, but a fork needs its own, with a relay of its own that has the project's service account.
 
-   ```json
-   {
-     "message": {
-       "token": "<fcmToken>",
-       "data": { "e": "<the sealed bytes, base64>", "i": "<the installation's id>" },
-       "android": { "priority": "HIGH", "ttl": "86400s", "collapse_key": "<the collapse id>" }
-     }
-   }
-   ```
+| Variable | In `google-services.json` |
+|---|---|
+| `FIREBASE_APP` | `client[].client_info.mobilesdk_app_id`, such as `1:123456789:android:abc` |
+| `FIREBASE_PROJECT` | `project_info.project_id` |
+| `FIREBASE_KEY` | `client[].api_key[].current_key` |
 
-   What an installation posts stays as it is, and maps so:
+Without them the app builds as well, `PushRegistry.possible` is false, and Settings shows no switch it could not
+keep. The Gradle plugin of Firebase is not used, and neither is Analytics. A test looks that Google is asked for nothing
+before the person turns notifications on, and that no library reports its use.
 
-   | `POST /v1/push` | FCM |
-   |---|---|
-   | `ciphertext` | `data.e` |
-   | `installation` | `data.i` |
-   | `urgent` | `android.priority`: `HIGH` when true, else `NORMAL` |
-   | `collapseId` | `android.collapse_key`, or left out (below) |
-   | `thread` | not sent: the app groups by the thread inside the sealed text |
+## Trying it
 
-   There must be no `notification` in it: Android would show that by itself, without the app opening `e`. A message's data
-   may be 4,096 bytes, the same as with Apple. `priority` is `HIGH` for the urgency that is time-sensitive with
-   Apple, else `NORMAL`. FCM allows four collapse keys at a time for each phone; leaving the key out is
-   better than sharing one between things.
+**On an emulator,** the Test build workflow with "Also receive notifications" on goes the whole way
+(`.github/scripts/notify.sh`): it starts the newest Servera beside the emulator, connects the app to it, turns
+notifications on, and lets services crash while the app is open, away, ended, and the phone in Doze. Each has to come
+through the relay and Google. It then opens one, turns them off, and looks that nothing comes any more. With the number
+of an earlier run as "app" it tries that run's app and builds none. Run it after changing anything here or in the relay.
 
-3. **Forgetting a phone that is gone.** FCM's `404 UNREGISTERED` is Apple's `410`: the relay deletes the grant and
-   answers the installation `410`. `400 INVALID_ARGUMENT` for the token is the same.
+A debug build shows what notifications look like with
+`adb shell am start -n build.servera.app/.MainActivity --ez demo true --es show notices`.
 
-4. **A Firebase project** of the project's own, with an Android app `build.servera.app`: its service account goes to
-   the relay, its public values (`google-services.json`) into this repository's build.
-
-`POST /v1/activity` (Live Activities) needs nothing for a first version: this app follows a deploy it started by
-asking the installation itself (`DeployFollower`), in a notification the person sees, for up to an hour and less
-often the longer it takes.
-
-**A second step, if you like:** let `/v1/activity` take an Android grant too, and send `event` and `state` on as a
-data message to the grant's own `fcmToken` (Android has no token for each activity). The app would then stop
-asking. It needs a word from both sides on the fields first.
-
-## What the app adds then
-
-- The dependency `com.google.firebase:firebase-messaging`, and a class that implements `PushTransport`: `address()`
-  returns `mapOf("app" to "android", "fcmToken" to token)`. `PushTransport.installed` names it.
-- A `FirebaseMessagingService`: `onMessageReceived` calls `PushNotices.arrived(message.data)`, `onNewToken` calls
-  `PushRegistry.moved(…)`.
-
-Everything behind that exists and is tested: the key for each installation, sealed by the Keystore; opening HPKE
-(DHKEM(X25519, HKDF-SHA256), HKDF-SHA256, ChaCha20-Poly1305, info `servera push v1`), against RFC 9180's own
-vectors; the grant calls; `PUT /devices/current/notifications` with `answers` and without it for older
-installations; the words, the channels, the tap that opens the place, and the questions of agents. A debug
-build shows them with `adb shell am start -n build.servera.app/.MainActivity --ez demo true --es show notices`.
-
-**To try on real phones:** Xiaomi, Huawei, Samsung and others may stop an app that was swiped away or that their
-battery saver picked. High priority wakes a sleeping phone, but no message reaches an app that was stopped by
-force until it is opened again. Try it with the screen off, the battery saver on and the app swiped away. If
-messages do not arrive, Settings should lead to the phone's battery page for the app; nothing does so yet.
-
-The status widget asks nothing more because of this: a message that arrives also has it look again.
+**On real phones,** Xiaomi, Huawei, Samsung and others may stop an app that was swiped away or that their battery
+saver picked. What is urgent wakes a sleeping phone, but nothing reaches an app that was stopped by force until it is
+opened again. Where Android itself says that the app may not run in the background, Settings says so and leads to the
+phone's page for it. Try it with the screen off, the battery saver on and the app swiped away.
 
 A phone without Google's services gets none. Another carrier (UnifiedPush, say) would be another `PushTransport` and
 another kind of address at the relay.
-
-## Smaller requests to the other repositories
-
-- **servera (dashboard):** Settings say "Connect iPhone or Mac". With this app, "Connect a phone or Mac" is true for
-  all. Devices pair as they are: the app sends its name and `Build.MANUFACTURER Build.MODEL` as the model, which the
-  server counts as a phone.

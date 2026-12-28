@@ -121,7 +121,7 @@ class DeployFollower(context: Context, params: WorkerParameters) : CoroutineWork
         }
 
         /** A deploy in some of its phases, for pictures. */
-        internal fun demo() = listOf("building", "active", "failed", "held").forEach {
+        internal fun demo(vararg phases: String) = phases.forEach {
             PushNotices.show("trial-$it", note("api", "servera://open", Instant.now().minusSeconds(72), it, Duration.ofSeconds(72)).build())
         }
     }

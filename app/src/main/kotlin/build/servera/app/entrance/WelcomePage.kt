@@ -103,7 +103,7 @@ fun WelcomePage(onLink: (PairingLink) -> Unit, onDemo: () -> Unit, onClose: (() 
             ) {
                 Column(Modifier.widthIn(max = 360.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Connect to Servera", Step.Display, Semibold, Inks.Fg, Modifier.rise(0), align = TextAlign.Center, header = true)
-                    Text("In your dashboard’s Settings,\nchoose Connect iPhone or Mac.", Step.Subtitle, ink = Inks.FgMuted, modifier = Modifier.padding(top = 10.dp).rise(1), align = TextAlign.Center)
+                    Text("In your dashboard’s Settings,\nchoose Connect a Phone or Mac.", Step.Subtitle, ink = Inks.FgMuted, modifier = Modifier.padding(top = 10.dp).rise(1), align = TextAlign.Center)
                     Column(Modifier.padding(top = 32.dp), Arrangement.spacedBy(10.dp)) {
                         if (hasCamera) Button("Scan Code", Kind.Primary, Scale.Tall, Icons.Camera, fill = true, modifier = Modifier.rise(2).testTag("scan-code"), onClick = ::scan)
                         Button("Paste Link", if (hasCamera) Kind.Secondary else Kind.Primary, Scale.Tall, fill = true, modifier = Modifier.rise(3), onClick = ::paste)

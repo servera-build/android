@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.lifecycleScope
 import build.servera.app.entrance.ConnectDialog
 import build.servera.app.entrance.WelcomePage
 import build.servera.app.frame.DebugStart
@@ -27,10 +28,12 @@ import build.servera.app.model.AppModel
 import build.servera.app.model.LocalApp
 import build.servera.app.model.OwnerCheck
 import build.servera.app.push.PushNotices
+import build.servera.app.push.PushRegistry
 import build.servera.core.Destination
 import build.servera.core.PairingLink
 import build.servera.design.Inks
 import build.servera.design.ServeraTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : FragmentActivity() {
     private val app: AppModel get() = (application as ServeraApp).model
@@ -39,6 +42,7 @@ class MainActivity : FragmentActivity() {
         super.onCreate(savedInstanceState)
         OwnerCheck.attach(this)
         PushNotices.attach(this)
+        if (savedInstanceState == null) lifecycleScope.launch { PushRegistry.refresh() }
         if (BuildConfig.DEBUG && savedInstanceState == null) DebugStart.read(intent, app)
         if (savedInstanceState == null) take(intent) else app.comeBack(savedInstanceState.getString(LEFT))
         setContent {

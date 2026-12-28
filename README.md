@@ -8,7 +8,7 @@ widgets.
 
 ## Pairing
 
-On the dashboard, open **Settings → You → Connect iPhone or Mac** and scan the code with the app, or paste its link. The
+On the dashboard, open **Settings → You → Connect a Phone or Mac** and scan the code with the app, or paste its link. The
 phone gets a device token of its own, sealed by the Android Keystore; unpair it from the same list or from the
 app. See [ADR 0075](https://github.com/servera-build/servera/blob/main/docs/adr/0075-iphone-app-and-push-relay.md).
 
@@ -25,9 +25,9 @@ the part of it that reports usage to Google is taken out in the manifest, and a 
 
 ## Notifications
 
-A deploy begun on the phone is followed in a notification. The notifications an installation sends need the
-project's relay to speak to Firebase, which it does not yet; everything on this side is ready.
-[docs/push.md](docs/push.md) says what is needed.
+A deploy begun on the phone is followed in a notification. What an installation has to say comes through the
+project's [relay](https://github.com/servera-build/push) and Firebase, sealed so that only the phone can read it. It is
+off until you turn it on, and needs Google Play services. [docs/push.md](docs/push.md) says how it works.
 
 ## Building
 
@@ -39,7 +39,9 @@ Android Studio, or a JDK 17 or newer with the Android SDK (platform 37):
 ./gradlew :app:assembleRelease        # a small build, signed with this computer's debug key
 ```
 
-`minSdk` is 28 (Android 9). A release for a store needs a signing key of its own in `app/build.gradle.kts`.
+`minSdk` is 28 (Android 9). A build of your own has no notifications from an installation, unless you give it a
+Firebase project ([docs/push.md](docs/push.md)). How the app gets to Google Play is in
+[docs/play-store.md](docs/play-store.md).
 
 - [Contributing](CONTRIBUTING.md): how a change gets in.
 - [docs/porting.md](docs/porting.md): how the app talks to an installation, and what it shares with the iPhone app.

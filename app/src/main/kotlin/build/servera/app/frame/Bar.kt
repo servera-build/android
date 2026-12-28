@@ -174,9 +174,9 @@ fun PathLabel(
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val style = type(Step.Lead, if (leads) Regular else Semibold)
-    val words = remember(text, style, density.fontScale) { measurer.measure(text, style, maxLines = 1).size.width + 2 }
+    val words = remember(text, style, density) { measurer.measure(text, style, maxLines = 1).size.width + 2 }
     val small = type(Step.Micro)
-    val below = remember(under, small, density.fontScale) { under?.let { measurer.measure(it, small, maxLines = 1).size.width + 2 } ?: 0 }
+    val below = remember(under, small, density) { under?.let { measurer.measure(it, small, maxLines = 1).size.width + 2 } ?: 0 }
     with(density) {
         val sides = if (tight) 6.dp else 10.dp
         val base = maxOf(if (most == Dp.Infinity) words else minOf(words, most.roundToPx()), below) + 2 * sides.roundToPx() + if (news) 12.dp.roundToPx() else 0
@@ -256,7 +256,7 @@ private fun PlaceWords(places: Places, floats: Boolean) {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     val style = type(if (floats) Step.Caption else Step.Body, Medium)
-    val widths = remember(places.words, style, density.fontScale) { places.words.map { measurer.measure(it.second, style, maxLines = 1).size.width + 1 } }
+    val widths = remember(places.words, style, density) { places.words.map { measurer.measure(it.second, style, maxLines = 1).size.width + 1 } }
     val haptics = LocalHapticFeedback.current
     val airs = if (floats) listOf(14.dp, 10.dp, 7.dp, 5.dp) else if (LocalTight.current) listOf(8.dp, 6.dp, 5.dp) else listOf(12.dp, 6.dp, 5.dp)
     val height = if (floats) 40.dp else 36.dp

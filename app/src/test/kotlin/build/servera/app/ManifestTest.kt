@@ -1,5 +1,6 @@
 package build.servera.app
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -20,5 +21,13 @@ class ManifestTest {
         assertTrue("the code reader is in the app", "MlKitComponentDiscoveryService" in merged)
         assertFalse("TransportBackendDiscovery" in merged)
         assertFalse("CctBackendFactory" in merged)
+    }
+
+    @Test fun `Google is asked for nothing before notifications are turned on`() {
+        fun said(name: String) = Regex("android:name=\"$name\"\\s+android:value=\"(\\w+)\"").find(merged)?.groupValues?.get(1)
+        assertEquals("false", said("firebase_messaging_auto_init_enabled"))
+        // Without it the app asks for an address of the kind Google gives up.
+        assertEquals("true", said("firebase_messaging_installation_id_enabled"))
+        assertTrue("build.servera.app.push.PushService" in merged)
     }
 }
