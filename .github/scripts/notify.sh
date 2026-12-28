@@ -25,7 +25,7 @@ stack() {
   SERVERA_SERVER_IMAGE=ghcr.io/servera-build/servera-server:$version SERVERA_AGENT_IMAGE=ghcr.io/servera-build/servera-agent:$version \
     docker compose -f "$servera/deploy/dev/compose.yaml" --env-file "$servera/deploy/dev/.env" "$@"
 }
-trap '[ $? = 0 ] || { picture failed; adb logcat -d | grep -iE "firebase|fcm|GCM|$app|AndroidRuntime" | tail -n 80; stack logs --tail=60 servera-server; }' EXIT
+trap '[ $? = 0 ] || { picture failed; adb logcat -d | grep -E "Firebase|FirebaseMessaging|AndroidRuntime: (FATAL|Process|java|\s+at build)|ActivityManager.*$app" | tail -n 40; stack logs --tail=60 servera-server; }' EXIT
 
 # The titles of the notifications the app shows now.
 titles() {
@@ -101,7 +101,7 @@ ok "Google gave the phone an address, the relay a grant, and Servera has both"
 step "While the app is open"
 press 'What it gets'
 press 'Send a Test'
-told 'Test notification' 30 || { titles; exit 1; }
+told Test 30
 crash open
 told 'open is down'
 

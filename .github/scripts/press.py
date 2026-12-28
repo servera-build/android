@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Presses what says exactly this on the emulator's screen, or with --see only waits for it. Tries for half a minute."""
+"""Presses what says this on the emulator's screen, alone or before a comma ("shop, Empty"), or with --see only waits for it."""
 import re, subprocess, sys, time
 import xml.etree.ElementTree as ET
 
@@ -19,7 +19,8 @@ for _ in range(20):
     except ET.ParseError:
         nodes = []
     said = [text for n in nodes for text in (n.get("text"), n.get("content-desc")) if text]
-    found = [n for n in nodes if words in (n.get("text"), n.get("content-desc"))]
+    says = lambda n, right: any(right(n.get(it) or "") for it in ("text", "content-desc"))
+    found = [n for n in nodes if says(n, lambda text: text == words)] or [n for n in nodes if says(n, lambda text: text.startswith(words + ", "))]
     if found:
         # A switch has the name of the line it stands in.
         one = max(found, key=lambda n: (n.get("checkable") == "true", n.get("clickable") == "true"))
