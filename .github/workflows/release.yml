@@ -29,7 +29,7 @@ jobs:
         run: |
           grep -E 'versionCode|versionName' app/build.gradle.kts
           [ -n "$FIREBASE_APP" ] || echo "::warning::No Firebase project is set: this build has no notifications."
-      - run: ./gradlew --no-daemon :core:test testReleaseUnitTest :app:bundleRelease :app:assembleRelease -Punsigned
+      - run: ./gradlew --no-daemon :core:test testDebugUnitTest :app:bundleRelease :app:assembleRelease -Punsigned
       - run: sha256sum app/build/outputs/bundle/release/*.aab app/build/outputs/apk/release/*.apk
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
