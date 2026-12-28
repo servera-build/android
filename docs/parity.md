@@ -263,7 +263,7 @@ the modules; everything else is in `app`.
 
 | Swift | Kotlin | State |
 | --- | --- | --- |
-| ProjectMap | pages/home/ProjectMap | ported |
+| ProjectMap | pages/home/ProjectMap, core/map SmallCard | ported |
 | ProjectNote | core Project | ported |
 | ProjectsPage | pages/home/ProjectsPage | ported |
 | RecentlyDeleted | pages/home/RecentlyDeleted | ported |

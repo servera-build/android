@@ -40,6 +40,7 @@ import build.servera.core.Words
 import build.servera.core.map.MapLayout
 import build.servera.core.map.MapLine
 import build.servera.core.map.Point
+import build.servera.core.map.SmallCard
 import build.servera.core.word
 import build.servera.core.map.Box as Place
 import build.servera.design.Corner
@@ -53,7 +54,6 @@ import build.servera.design.ServiceIcon
 import build.servera.design.Step
 import build.servera.design.type
 import kotlin.math.ceil
-import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.round
 
@@ -78,6 +78,14 @@ fun ProjectMap(services: List<ServicePreview>, connections: List<Connection>, mo
         val width = maxWidth.value
         val height = maxHeight.value
         val picture = remember(services, connections, width, height) { Picture(services, connections, width, height) }
+        val measurer = rememberTextMeasurer()
+        val screen = LocalDensity.current
+        val size = remember(picture, screen) {
+            SmallCard.size(picture.nodes.map { it.second }) { i, size ->
+                val style = type(Step.Caption, Medium).copy(fontSize = with(screen) { size.dp.toSp() })
+                ceil(measurer.measure(picture.nodes[i].first.name, style, maxLines = 1).size.width / screen.density)
+            }
+        }
         val ink = Inks.Edge.color
         Box(Modifier.fillMaxSize()) {
             Spacer(Modifier.fillMaxSize().drawWithCache {
@@ -85,7 +93,7 @@ fun ProjectMap(services: List<ServicePreview>, connections: List<Connection>, mo
                 val stroke = Stroke(1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 3.dp.toPx())))
                 onDrawBehind { drawPath(path, ink, style = stroke) }
             })
-            for ((service, box) in picture.nodes) MapNode(service, box)
+            for ((service, card) in picture.nodes) MapNode(service, card, size)
         }
     }
 }
@@ -102,7 +110,7 @@ private class Picture(services: List<ServicePreview>, connections: List<Connecti
     private fun x(v: Float) = round(dx + (v - all.x) * scale)
     private fun y(v: Float) = round(dy + (v - all.y) * scale)
 
-    val nodes: List<Pair<ServicePreview, Place>> = services.mapNotNull { s -> boxes[s.id]?.let { s to Place(x(it.x), y(it.y), round(it.width * scale), round(it.height * scale)) } }
+    val nodes: List<Pair<ServicePreview, SmallCard>> = services.mapNotNull { s -> boxes[s.id]?.let { s to SmallCard(Place(x(it.x), y(it.y), round(it.width * scale), round(it.height * scale)), s.volume == true) } }
     val lines: List<MapLine> = connections.mapNotNull { c ->
         val from = boxes[c.from] ?: return@mapNotNull null
         val to = boxes[c.to] ?: return@mapNotNull null
@@ -111,31 +119,16 @@ private class Picture(services: List<ServicePreview>, connections: List<Connecti
     }
 }
 
-/** The largest and the smallest a name is written. */
-private val sizes = listOf(11f, 9.5f)
-
 /**
- * One service on a small map: its mark, its name where there is room for all of it ("postg…" says less than
- * the mark alone), and an edge in a colour only when it is down or on its way.
+ * One service on a small map: its mark, its name where every card has room for all of its own ("postg…" says less than
+ * the mark alone), and an edge in a colour only when it is down or on its way. `size`: how large the names are written.
  */
 @Composable
-private fun MapNode(service: ServicePreview, box: Place) {
+private fun MapNode(service: ServicePreview, card: SmallCard, size: Float?) {
+    val box = card.box
     val away = LocalAway.current
     val word = service.word
     val off = word == Words.service("none") || word == Words.service("stopped")
-    // The part above the volume, where the map has the name; type and mark shrink with the card.
-    val face = if (service.volume == true) round(box.height * MapLayout.CARD_HEIGHT / MapLayout.WITH_VOLUME) else box.height
-    val beside = minOf(16f, max(12f, box.width * 0.15f), face * 0.68f)
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
-    // Below that even the shortest name crowds its mark, and would be the only one on its map.
-    val size = if (box.width < 46) null else remember(service.name, box, density) {
-        sizes.firstOrNull { size ->
-            val style = type(Step.Caption, Medium).copy(fontSize = with(density) { size.dp.toSp() })
-            box.width >= beside + size / 2 + ceil(measurer.measure(service.name, style, maxLines = 1).size.width / density.density) + 10
-        }
-    }
-    val mark = if (size == null) minOf(20f, box.width * 0.6f, face * 0.68f) else beside
     val shape = RoundedCornerShape(min(9f, box.height * 0.24f).coerceAtLeast(5f).dp)
     val edge = if (away) Inks.BorderStrong.color else if (word.tone == Tone.Danger) Inks.Danger.color.copy(alpha = 0.65f) else if (word.busy) Inks.Warning.color.copy(alpha = 0.65f) else Inks.BorderStrong.color
     Column(
@@ -143,8 +136,8 @@ private fun MapNode(service: ServicePreview, box: Place) {
             .graphicsLayer { shadowElevation = 2.dp.toPx(); this.shape = shape; ambientShadowColor = Color.Black.copy(alpha = 0.4f); spotShadowColor = Color.Black.copy(alpha = 0.4f) }
             .clip(shape).background(Inks.Surface.color).border(1.dp, edge, shape),
     ) {
-        Row(Modifier.fillMaxWidth().height(face.dp), Arrangement.spacedBy(((size ?: 0f) / 2).dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
-            ServiceIcon(service, mark.dp, Modifier.graphicsLayer { alpha = if (off) 0.5f else 1f })
+        Row(Modifier.fillMaxWidth().height(card.face.dp), Arrangement.spacedBy(((size ?: 0f) / 2).dp, Alignment.CenterHorizontally), Alignment.CenterVertically) {
+            ServiceIcon(service, card.mark(size).dp, Modifier.graphicsLayer { alpha = if (off) 0.5f else 1f })
             if (size != null) MapText(service.name, size, if (off) Inks.FgSubtle else Inks.Fg, weight = Medium)
         }
         if (service.volume == true) Box(Modifier.fillMaxWidth().weight(1f).background(Inks.Surface2.color)) { Hairline() }

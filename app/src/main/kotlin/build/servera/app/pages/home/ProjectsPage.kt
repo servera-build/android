@@ -194,7 +194,7 @@ private fun ProjectTile(project: ProjectSummary, modifier: Modifier, delete: () 
     Box(modifier) {
         Column(Modifier.fillMaxWidth()) {
             ProjectMap(
-                project.preview.orEmpty(), project.connections.orEmpty(),
+                project.drawn, project.connections.orEmpty(),
                 Modifier.fillMaxWidth().aspectRatio(1.7f).graphicsLayer { scaleX = give; scaleY = give }.card(Cards.project(project.id)).onPane()
                     .combinedClickable(touch, null, role = Role.Button, onLongClickLabel = "Show Menu", onLongClick = { asks = true }, onClick = open)
                     .semantics { contentDescription = "${project.name}, ${note.whole}" }.testTag("project-${project.name}"),

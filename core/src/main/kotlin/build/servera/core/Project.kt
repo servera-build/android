@@ -134,15 +134,15 @@ data class ProjectNote(
         fun of(project: ProjectSummary): ProjectNote {
             // A pull request's preview is listed, never counted for its project.
             val environments = project.environments.orEmpty().filter { it.preview != true }
-            val first = environments.firstOrNull()
-            val worst = environments.reduceOrNull { a, b -> if (a.failing < b.failing || a.failing == b.failing && a.deploying < b.deploying) b else a }
+            val first = environments.firstOrNull { it.name.lowercase() == "production" } ?: environments.firstOrNull()
+            val worst = environments.fold(first) { a, b -> if (a == null) b else if (a.failing < b.failing || a.failing == b.failing && a.deploying < b.deploying) b else a }
             val at = worst?.takeIf { it.failing + it.deploying > 0 } ?: first
             val drawn = at?.id == first?.id
             val services = at?.services ?: project.services
             val running = at?.running ?: project.running
             val failing = at?.failing ?: project.failing
             val deploying = at?.deploying ?: project.deploying
-            val preview = project.preview.orEmpty()
+            val preview = project.drawn
             val place = if (drawn) "" else " in ${at?.name.orEmpty()}"
             /** "api is down", or how many are, when it is not one that the card shows. */
             fun which(n: Int, states: Set<String>, does: String): String {

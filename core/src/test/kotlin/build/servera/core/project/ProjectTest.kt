@@ -61,6 +61,18 @@ class ProjectNoteTest {
         assertEquals("1 service is down in staging", note.whole)
     }
 
+    @Test fun takesProductionAsTheOneThatIsDrawn() {
+        assertEquals("Down in staging", note(environment("staging", running = 2, failing = 1), environment()).text)
+        assertEquals("Online", note(environment("staging", running = 1), environment()).label)
+    }
+
+    @Test fun leavesOutWhatIsOnlyInAnotherEnvironment() {
+        val away = service("worker", "crashed", "down").replace(""""kind":"app"""", """"kind":"app","elsewhere":true""")
+        val one = project("p", listOf(environment(running = 2, failing = 1)), listOf(service("api", "crashed", "down"), away))
+        assertEquals(listOf("api"), one.drawn.map { it.name })
+        assertEquals("api is down", ProjectNote.of(one).whole)
+    }
+
     @Test fun isNotGreenWhileAPartDoesNotRun() {
         val some = note(environment(running = 2))
         assertEquals(Tone.Neutral to "2 of 3 online", some.tone to some.text)
