@@ -33,7 +33,7 @@ pictures = {
         ("map", "Your servers,", "wherever you are."),
         ("logs", "Logs,", "live."),
         ("health", "Every service", "on one page."),
-        ("deployments", "Every deploy,", "and the way back."),
+        ("state", "All well?", "One look."),
     ],
 }
 # The picture, and in it the screen's width, its top, its corner, and the size of the words and where they begin.
