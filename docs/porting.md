@@ -7,7 +7,7 @@ is here.
 
 ## Pairing
 
-The dashboard shows a QR code (**Settings → You → Connect iPhone or Mac**) that holds a link:
+The dashboard shows a QR code (**Settings → You → Connect a Phone or Mac**) that holds a link:
 
 ```
 servera://pair?url=https%3A%2F%2Fservera.example.com&id=<installation id>&code=<code>

@@ -8,7 +8,7 @@ widgets.
 
 ## Pairing
 
-On the dashboard, open **Settings → You → Connect iPhone or Mac** and scan the code with the app, or paste its link. The
+On the dashboard, open **Settings → You → Connect a Phone or Mac** and scan the code with the app, or paste its link. The
 phone gets a device token of its own, sealed by the Android Keystore; unpair it from the same list or from the
 app. See [ADR 0075](https://github.com/servera-build/servera/blob/main/docs/adr/0075-iphone-app-and-push-relay.md).
 
