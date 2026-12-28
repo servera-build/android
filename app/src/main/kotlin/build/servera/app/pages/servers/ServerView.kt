@@ -296,7 +296,7 @@ private fun Wrong(
 }
 
 /** While it works the button stands, whatever the figure does meanwhile. */
-private fun offer(contents: ServerContents?, freeing: Boolean): String? = if (contents == null) ServerContents.FREE else contents.offer ?: ServerContents.FREE.takeIf { freeing }
+private fun offer(contents: ServerContents?, freeing: Boolean): String? = contents?.offer ?: ServerContents.FREE.takeIf { freeing }
 
 @Composable
 private fun FreeButton(node: ServerNode, words: String, working: Boolean, free: () -> Unit) = WorkButton(words, scale = Scale.Small, goesOn = working, enabled = node.online) { free() }
