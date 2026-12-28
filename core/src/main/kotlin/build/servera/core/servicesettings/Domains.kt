@@ -27,7 +27,13 @@ data class ServiceDomain(
         val proxy: String get() = if (proxied) "Proxied" else "DNS only"
     }
     @Serializable
-    data class Cloudflare(val appliedAt: Time? = null, val created: List<ProxiedRecord>? = null, val previous: List<ProxiedRecord>? = null) {
+    data class Cloudflare(
+        val appliedAt: Time? = null, val created: List<ProxiedRecord>? = null, val previous: List<ProxiedRecord>? = null,
+        /** Cloudflare’s proxy was on before, and goes back on once the domain is live. */
+        val proxy: Boolean? = null,
+        /** Why it is not, though the domain is live. */
+        val proxyTrouble: String? = null,
+    ) {
         val isProxied: Boolean get() = created.orEmpty().any { it.proxied }
     }
     /** The visitors' limit (ADR 0063). */
@@ -56,6 +62,8 @@ data class ServiceDomain(
     val isOff: Boolean get() = state !in setOf("live", "local", "unchecked")
     /** Nothing more is to come of looking again. */
     val isSettled: Boolean get() = state == "live" || state == "local"
+    /** It works, and yet Cloudflare refused to turn the proxy back on. */
+    val isProxyStuck: Boolean get() = isSettled && !cloudflare?.proxyTrouble.isNullOrEmpty()
 
     /** How it is, in words: only live is the good state, and local is an address of this computer. */
     val condition: Condition get() = when (state) {
@@ -114,7 +122,11 @@ data class ServicePort(
 
 /** What Servera would change in Cloudflare to set a domain up (ADR 0023). */
 @Serializable
-data class CloudflarePlan(val changes: List<Change>? = null, val done: Boolean = false, val hash: String = "", val zone: String = "") {
+data class CloudflarePlan(
+    val changes: List<Change>? = null, val done: Boolean = false, val hash: String = "", val zone: String = "",
+    /** The proxy is on now, and goes back on by itself. */
+    val proxy: Boolean? = null,
+) {
     @Serializable
     data class Change(val action: String, val before: ServiceDomain.ProxiedRecord? = null, val after: ServiceDomain.ProxiedRecord? = null) {
         val word: String get() = when (action) { "create" -> "Add"; "update" -> "Change"; "delete" -> "Remove"; "keep" -> "Keep"; else -> action }
@@ -122,4 +134,6 @@ data class CloudflarePlan(val changes: List<Change>? = null, val done: Boolean =
 
     /** Whether a record that is there goes away or changes. */
     val replaces: Boolean get() = changes.orEmpty().any { it.before != null && it.action != "keep" }
+
+    companion object { const val PROXY_WORD = "Cloudflare’s proxy goes back on once the domain is live." }
 }

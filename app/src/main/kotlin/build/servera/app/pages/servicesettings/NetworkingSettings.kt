@@ -208,15 +208,15 @@ private fun DomainRow(domain: ServiceDomain, ask: (Asked) -> Unit) {
     val until = domain.dns?.certExpiresAt?.let { ", certificate until ${Format.date(it)}" }.orEmpty()
     fun change(method: String, path: String, body: JSONValue) { settings.home.does { addresses.change(domain.id, method, path, body) } }
     AddressLine(
-        domain.shown, domain.facts, Modifier.anchored(domain.hostname), state = if (domain.isOff || domain.state == "unchecked") state else null, open = url?.let { { context.browse(it) } },
+        domain.shown, domain.facts, Modifier.anchored(domain.hostname), state = if (domain.isProxyStuck) ServiceDomain.Condition("Cloudflare proxy is off", Tone.Warning) else if (domain.isOff || domain.state == "unchecked") state else null, open = url?.let { { context.browse(it) } },
         // A local one works, as its name says, and the line under them all says for whom.
         dot = if (domain.state == "local") null else { { Dot(state.tone, state.busy, label = state.label + until) } },
     ) {
-        if (domain.isOff) Button(if (domain.toMake && !domain.records.isNullOrEmpty()) "Set Up" else "Details", scale = Scale.Small) { ask(Asked.Details(domain.id)) }
+        if (domain.isOff || domain.isProxyStuck) Button(if (domain.toMake && !domain.records.isNullOrEmpty()) "Set Up" else "Details", scale = Scale.Small) { ask(Asked.Details(domain.id)) }
         RowMenu("${domain.shown}: more") {
             if (url != null) MenuItem("Open") { context.browse(url) }
             MenuItem("Copy Address") { Clipboard.copy(context, if (domain.localHostname == null || url == null) domain.hostname else url) }
-            if (domain.state == "live" || domain.state == "unchecked") MenuItem("DNS and Certificate…") { ask(Asked.Details(domain.id)) }
+            if (domain.state == "live" && !domain.isProxyStuck || domain.state == "unchecked") MenuItem("DNS and Certificate…") { ask(Asked.Details(domain.id)) }
             if (!settings.canEdit) return@RowMenu
             MenuSection {
                 MenuItem(if (domain.isProtected) "Open to Everyone" else "Only This Project’s Team") { change("PATCH", "", JSONValue.obj("protected" to JSONValue.Bool(!domain.isProtected))) }
