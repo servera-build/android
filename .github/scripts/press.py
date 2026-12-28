@@ -22,8 +22,8 @@ for _ in range(20):
     says = lambda n, right: any(right(n.get(it) or "") for it in ("text", "content-desc"))
     found = [n for n in nodes if says(n, lambda text: text == words)] or [n for n in nodes if says(n, lambda text: text.startswith(words + ", "))]
     if found:
-        # A switch has the name of the line it stands in.
-        one = max(found, key=lambda n: (n.get("checkable") == "true", n.get("clickable") == "true"))
+        # A switch has the name of the line it stands in: as a description, where the line has it as text.
+        one = max(found, key=lambda n: (n.get("checkable") == "true", n.get("clickable") == "true", not n.get("text")))
         left, top, right, bottom = map(int, re.findall(r"\d+", one.get("bounds")))
         if not see:
             adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))

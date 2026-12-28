@@ -25,7 +25,7 @@ stack() {
   SERVERA_SERVER_IMAGE=ghcr.io/servera-build/servera-server:$version SERVERA_AGENT_IMAGE=ghcr.io/servera-build/servera-agent:$version \
     docker compose -f "$servera/deploy/dev/compose.yaml" --env-file "$servera/deploy/dev/.env" "$@"
 }
-trap '[ $? = 0 ] || { picture failed; adb logcat -d | grep -E "Firebase|FirebaseMessaging|AndroidRuntime: (FATAL|Process|java|\s+at build)|ActivityManager.*$app" | tail -n 40; stack logs --tail=60 servera-server; }' EXIT
+trap '[ $? = 0 ] || { picture failed; adb exec-out cat /sdcard/screen.xml >pictures/notify-failed.xml; adb logcat -d | grep -E "Firebase|FirebaseMessaging|AndroidRuntime: (FATAL|Process|java|\s+at build)|ActivityManager.*$app" | tail -n 40; stack logs --tail=60 servera-server; }' EXIT
 
 # The titles of the notifications the app shows now.
 titles() {
