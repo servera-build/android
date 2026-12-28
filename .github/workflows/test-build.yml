@@ -16,8 +16,11 @@ on:
       notify:
         description: Also receive notifications, from a Servera that runs beside the emulator
         type: boolean
+      film:
+        description: Also film a deploy and a download that go on in the background, for Google Play
+        type: boolean
       app:
-        description: Only that, with the app of this earlier run (its number) instead of a new one
+        description: Only these two, with the app of this earlier run (its number) instead of a new one
         type: string
 
 permissions:
@@ -81,9 +84,13 @@ jobs:
 
   notify:
     needs: build
-    if: ${{ inputs.notify && !failure() && !cancelled() }}
+    if: ${{ (inputs.notify || inputs.film) && !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        what: ${{ fromJSON(inputs.notify && inputs.film && '["notify","film"]' || inputs.film && '["film"]' || '["notify"]') }}
     permissions:
       contents: read
       actions: read
@@ -108,11 +115,13 @@ jobs:
           echo "version=$version" >>"$GITHUB_ENV"
       - name: Start an emulator
         run: .github/scripts/emulator.sh
-      - run: PATH="$ANDROID_HOME/platform-tools:$PATH" .github/scripts/notify.sh servera "$version"
+      - run: PATH="$ANDROID_HOME/platform-tools:$PATH" ".github/scripts/$WHAT.sh" servera "$version"
+        env:
+          WHAT: ${{ matrix.what }}
       - if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: notifications
+          name: ${{ matrix.what }}
           path: |
             pictures
             emulator.log

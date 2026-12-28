@@ -6,6 +6,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
+import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
@@ -52,7 +53,9 @@ class BackupDownloader(context: Context, params: WorkerParameters) : CoroutineWo
     override suspend fun getForegroundInfo() = info(note(0))
 
     private fun note(share: Int) = PushNotices.download(link).setContentTitle("Downloading a backup").setContentText(if (share > 0) "$share%" else null)
-        .setProgress(100, share, share == 0).setOngoing(true).setAutoCancel(false).setOnlyAlertOnce(true).build()
+        .setProgress(100, share, share == 0).setOngoing(true).setAutoCancel(false).setOnlyAlertOnce(true)
+        // Android would hold it back for ten seconds, and who leaves the app at once would see nothing.
+        .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE).build()
 
     override suspend fun doWork(): Result {
         val app = withContext(Dispatchers.Main) { (applicationContext as ServeraApp).model }

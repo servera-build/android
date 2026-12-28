@@ -24,6 +24,7 @@ import build.servera.core.Words
 import build.servera.core.isDemo
 import build.servera.core.push.DeployPhase
 import build.servera.core.push.FollowPace
+import build.servera.core.service.deployment
 import build.servera.core.uuidOrNull
 import build.servera.design.Inks
 import kotlinx.coroutines.CancellationException
@@ -50,7 +51,7 @@ class DeployFollower(context: Context, params: WorkerParameters) : CoroutineWork
     override suspend fun doWork(): Result {
         val app = (applicationContext as ServeraApp).model
         val installation = app.installations.firstOrNull { it.id == uuidOrNull(inputData.getString("installation")) } ?: return Result.success()
-        val deployment = inputData.getString("deployment") ?: return Result.success()
+        val deployment = uuidOrNull(inputData.getString("deployment")) ?: return Result.success()
         goes(inputData.getString("phase") ?: "queued")
         val client = withContext(Dispatchers.IO) { installation.client() }
         var shown = ""
@@ -59,7 +60,7 @@ class DeployFollower(context: Context, params: WorkerParameters) : CoroutineWork
         while (true) {
             if (!paired()) return Result.success()
             try {
-                val now: Deployment = client.get("/deployments/$deployment")
+                val now = client.deployment(deployment)
                 if (!paired()) return Result.success()
                 val phase = if (now.status == DeploymentStatus.Failed && Words.held(now.statusDetail) != null) "held" else now.phase
                 if (!DeployPhase(phase).working) {

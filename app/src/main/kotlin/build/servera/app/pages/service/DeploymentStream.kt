@@ -12,6 +12,7 @@ import build.servera.core.DeploymentLogLine
 import build.servera.core.Json
 import build.servera.core.attempt
 import build.servera.core.logs.LogLine
+import build.servera.core.service.deployment as asked
 import build.servera.core.words
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
@@ -20,7 +21,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 
 private val mark = Regex("^(▸|✖|✔) ")
 private val pipe = Regex("^ {2}│ ")
@@ -85,11 +85,8 @@ class DeploymentStream(private val client: APIClient, private val id: UUID) {
         }
     }
 
-    /** The answer has its containers beside it. */
-    @Serializable private class Told(val deployment: Deployment)
-
     suspend fun refresh() {
-        try { take(client.get<Told>("/deployments/$id").deployment)
+        try { take(client.asked(id))
         } catch (e: CancellationException) { throw e } catch (e: Exception) {
             if (e is APIError && e.status == 404) missing = true else if (deployment == null) failure = e.words
         }

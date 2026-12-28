@@ -1,10 +1,17 @@
 #!/usr/bin/env python3
-"""Presses what says this on the emulator's screen, alone or before a comma ("shop, Empty"), or with --see only waits for it."""
+"""Presses what says this on the emulator's screen, alone or before a comma ("shop, Empty").
+--see only waits for it. --starts: what starts with it is enough."""
 import re, subprocess, sys, time
 import xml.etree.ElementTree as ET
 
-see = sys.argv[1] == "--see"
+see = "--see" in sys.argv
 words = sys.argv[-1]
+
+
+def fits(text):
+    if "--starts" in sys.argv:
+        return text.startswith(words)
+    return text.lower() == words.lower()
 
 
 def adb(*args):
@@ -13,14 +20,14 @@ def adb(*args):
 
 said = []
 for _ in range(20):
-    adb("shell", "uiautomator dump /sdcard/screen.xml")
+    adb("shell", "rm -f /sdcard/screen.xml; uiautomator dump /sdcard/screen.xml")
     try:
         nodes = list(ET.fromstring(adb("exec-out", "cat", "/sdcard/screen.xml")).iter("node"))
     except ET.ParseError:
         nodes = []
     said = [text for n in nodes for text in (n.get("text"), n.get("content-desc")) if text]
-    says = lambda n, right: any(right(n.get(it) or "") for it in ("text", "content-desc"))
-    found = [n for n in nodes if says(n, lambda text: text == words)] or [n for n in nodes if says(n, lambda text: text.startswith(words + ", "))]
+    says = lambda n, so: any(so(n.get(it) or "") for it in ("text", "content-desc"))
+    found = [n for n in nodes if says(n, fits)] or [n for n in nodes if says(n, lambda text: text.startswith(words + ", "))]
     if found:
         # A switch has the name of the line it stands in: as a description, where the line has it as text.
         one = max(found, key=lambda n: (n.get("checkable") == "true", n.get("clickable") == "true", not n.get("text")))
