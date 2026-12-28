@@ -1,0 +1,41 @@
+name: Release build
+
+# Builds what goes to Google Play from main, unsigned: the key stays with whoever publishes the app
+# (docs/play-store.md). The Firebase values are variables and not secrets: they are in every copy of the app.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      FIREBASE_APP: ${{ vars.FIREBASE_APP }}
+      FIREBASE_PROJECT: ${{ vars.FIREBASE_PROJECT }}
+      FIREBASE_KEY: ${{ vars.FIREBASE_KEY }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4.9.1
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: The version, and whether it can notify
+        run: |
+          grep -E 'versionCode|versionName' app/build.gradle.kts
+          [ -n "$FIREBASE_APP" ] || echo "::warning::No Firebase project is set: this build has no notifications."
+      - run: ./gradlew --no-daemon :core:test testReleaseUnitTest :app:bundleRelease :app:assembleRelease -Punsigned
+      - run: sha256sum app/build/outputs/bundle/release/*.aab app/build/outputs/apk/release/*.apk
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release
+          path: |
+            app/build/outputs/bundle/release/*.aab
+            app/build/outputs/apk/release/*.apk
+          if-no-files-found: error
+          retention-days: 30
