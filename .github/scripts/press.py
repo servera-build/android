@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Presses what says this on the emulator's screen, alone or before a comma ("shop, Empty").
---see only waits for it. --starts and --ends: what starts or ends with it is enough."""
+--see only waits for it. --starts: what starts with it is enough."""
 import re, subprocess, sys, time
 import xml.etree.ElementTree as ET
 
@@ -11,8 +11,6 @@ words = sys.argv[-1]
 def fits(text):
     if "--starts" in sys.argv:
         return text.startswith(words)
-    if "--ends" in sys.argv:
-        return text.endswith(words)
     return text.lower() == words.lower()
 
 
@@ -22,7 +20,7 @@ def adb(*args):
 
 said = []
 for _ in range(20):
-    adb("shell", "uiautomator dump /sdcard/screen.xml")
+    adb("shell", "rm -f /sdcard/screen.xml; uiautomator dump /sdcard/screen.xml")
     try:
         nodes = list(ET.fromstring(adb("exec-out", "cat", "/sdcard/screen.xml")).iter("node"))
     except ET.ParseError:

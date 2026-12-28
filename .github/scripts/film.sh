@@ -23,7 +23,7 @@ shade() { adb shell cmd statusbar expand-notifications; }
 step "A service that takes a while, and a database with something in it"
 installation=$(python3 -c 'import sys, urllib.parse as u; print(dict(u.parse_qsl(u.urlsplit(sys.argv[1]).query))["id"])' "$link")
 web=$(api POST "/projects/$project/services" '{"name":"web","source":{"type":"image","image":"busybox:1.37"}}' | of 'd["id"]')
-api PUT "/services/$web/config?environment=$environment" '{"source":{"type":"image","image":"busybox:1.37"},"build":{},"deploy":{"startCommand":"sh -c \"mkdir -p /www; sleep 15; echo ok >/www/index.html; exec httpd -f -p 80 -h /www\"","healthcheckPath":"/"},"networking":{"port":80},"backup":{}}' >/dev/null
+api PUT "/services/$web/config?environment=$environment" '{"source":{"type":"image","image":"busybox:1.37"},"build":{},"deploy":{"startCommand":"sh -c \"mkdir -p /www; sleep 20; echo ok >/www/index.html; exec httpd -f -p 80 -h /www\"","healthcheckPath":"/"},"networking":{"port":80},"backup":{}}' >/dev/null
 api POST "/services/$web/deployments?environment=$environment" >/dev/null
 db=$(api POST "/projects/$project/services" '{"template":"postgres","name":"postgres"}' | of 'd["id"]')
 deployed "$web"
@@ -52,9 +52,10 @@ sleep 2
 adb shell input keyevent KEYCODE_HOME
 sleep 1
 shade
-see 'web is deploying'
+told 'web is deploying'
+sleep 3
 picture deploying
-see 'web is live'
+told 'web is live'
 sleep 2
 picture live
 adb shell cmd statusbar collapse
@@ -68,9 +69,10 @@ sleep 2
 adb shell input keyevent KEYCODE_HOME
 sleep 1
 shade
-see 'Downloading a backup'
+told 'Downloading a backup'
+sleep 2
 picture downloading
-see --ends ' saved'
+told '.* saved'
 sleep 2
 picture saved
 adb shell pkill -INT screenrecord

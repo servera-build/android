@@ -6,22 +6,6 @@ set -euo pipefail
 # shellcheck source=.github/scripts/beside.sh
 . "$(dirname "$0")/beside.sh"
 
-# The titles of the notifications the app shows now.
-titles() {
-  adb shell dumpsys notification --noredact | tr -d '\r' | awk -v app="pkg=$app " '
-    /NotificationRecord\(/ { ours = index($0, app) > 0 }
-    ours && /android.title=String/ { sub(/.*android.title=String \(/, ""); sub(/\)$/, ""); print }'
-}
-# Waits until the app shows one with this title.
-told() {
-  local from=$SECONDS
-  while [ $((SECONDS - from)) -lt "${2:-90}" ]; do
-    if titles | grep -cxF "$1" >/dev/null; then ok "\"$1\" after $((SECONDS - from)) s"; return; fi
-    sleep 1
-  done
-  echo "\"$1\" did not come in ${2:-90} s; shown: $(titles | paste -sd, -)"
-  return 1
-}
 # Deploys a service that ends with an error after 20 seconds, and waits until Servera has seen it.
 crash() {
   local id state
