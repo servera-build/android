@@ -45,6 +45,8 @@ import build.servera.core.code.Syntax
 import build.servera.core.serverless
 import build.servera.core.service.CronRun
 import build.servera.core.service.CronRuns
+import build.servera.core.service.PrintedLine
+import build.servera.core.service.PrintedPage
 import build.servera.core.service.onlyByHand
 import build.servera.core.service.ownWords
 import build.servera.core.service.sendsRequest
@@ -76,7 +78,6 @@ import java.time.Instant
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.serialization.Serializable
 
 /** How many rows a list shows by itself. */
 private const val FIRST = 5
@@ -215,9 +216,6 @@ fun FunctionRequests(project: ProjectModel, item: CanvasService) {
     }
 }
 
-@Serializable private class PrintedLine(val id: String = "", val message: String = "", val level: String? = null, val replica: String = "")
-@Serializable private class PrintedPage(val entries: List<PrintedLine>? = null)
-
 @Composable
 private fun RequestRow(project: ProjectModel, item: CanvasService, request: FnInvocation, now: Instant) {
     /** What is folded out is the one that was pressed, also when the next has been answered. */
@@ -255,7 +253,7 @@ private fun RequestOutput(project: ProjectModel, item: CanvasService, r: FnInvoc
         do {
             val query = project.query + mapOf("from" to r.date.minusMillis(r.durationMs + 20L).toString(), "until" to r.date.plusMillis(500).toString(), "services" to item.id.toString(), "limit" to "200")
             val page = attempt { project.client.get<PrintedPage>("/projects/${project.id}/logs", query) }
-            if (page != null) lines = page.entries.orEmpty().filter { it.replica.endsWith("-${r.instance}") }
+            if (page != null) lines = page.entries.filter { it.replica.endsWith("-${r.instance}") }
             failed = page == null && lines == null
             delay(1000)
         } while (seconds(r.date, Instant.now()) < 10)

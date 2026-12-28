@@ -64,6 +64,8 @@ import build.servera.core.code.CodePlaces
 import build.servera.core.code.FnAnswer
 import build.servera.core.code.FnPretty
 import build.servera.core.code.Syntax
+import build.servera.core.service.PrintedLine
+import build.servera.core.service.PrintedPage
 import build.servera.core.service.stopwatch
 import build.servera.core.words
 import build.servera.design.Button
@@ -95,7 +97,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
 
 private val METHODS = listOf("GET", "POST", "PUT", "PATCH", "DELETE")
 
@@ -113,9 +114,6 @@ private data class Sent(
     val answeredAt: Instant? = null, val answer: FnAnswer? = null, val error: String? = null,
 )
 
-@Serializable private data class TestLine(val id: String, val level: String? = null, val message: String = "")
-@Serializable private class TestPage(val entries: List<TestLine> = emptyList(), val newest: String? = null, val hasMore: Boolean? = null)
-
 /**
  * Sends one request to the running function, without a domain, and shows what it answered and what it printed
  * for it (ADR 0067). It stands beside the code; where there is no room for both, it `covers` it. `onPlace`
@@ -132,7 +130,7 @@ internal fun CodeTest(
     var last by remember { mutableStateOf<Sent?>(null) }
     /** It was asked for while a deployment was on its way: the answer is to be the new code's. */
     var waits by remember { mutableStateOf(false) }
-    var lines by remember { mutableStateOf(emptyList<TestLine>()) }
+    var lines by remember { mutableStateOf(emptyList<PrintedLine>()) }
     var more by remember { mutableStateOf(false) }
     val running = item.deployment?.status == DeploymentStatus.Active
     val up = flight?.inProgress == true
@@ -147,7 +145,7 @@ internal fun CodeTest(
         sent = now
         // The function runs to its end, also when nobody looks any more.
         home.saving.launch {
-            attempt { project.client.get<TestPage>(logs, project.query + mapOf("from" to "15m", "services" to id, "limit" to "1")) }?.let { now = now.copy(after = it.newest, logs = true) }
+            attempt { project.client.get<PrintedPage>(logs, project.query + mapOf("from" to "15m", "services" to id, "limit" to "1")) }?.let { now = now.copy(after = it.newest, logs = true) }
             now = try { now.copy(answer = project.client.call("POST", "/services/$id/invoke", request.sent, project.query)) } catch (e: CancellationException) { throw e } catch (e: Exception) { now.copy(error = e.words) }
             now = now.copy(answeredAt = Instant.now())
             sent = now
@@ -169,7 +167,7 @@ internal fun CodeTest(
         while (true) {
             val past = Duration.between(answered, Instant.now()).toMillis()
             if (past > 20_000) break
-            attempt { project.client.get<TestPage>(logs, query) }?.let { page -> if (page.entries != lines) { lines = page.entries; more = page.hasMore == true } }
+            attempt { project.client.get<PrintedPage>(logs, query) }?.let { page -> if (page.entries != lines) { lines = page.entries; more = page.hasMore == true } }
             delay(if (past < 4000) 400 else 2000)
         }
     }
@@ -220,7 +218,7 @@ private fun Ask(desk: FnDesk, busy: Boolean, can: Boolean, modifier: Modifier, g
 }
 
 @Composable
-private fun Answer(sent: Sent, lines: List<TestLine>, more: Boolean, files: List<String>, onPlace: (CodePlace) -> Unit, modifier: Modifier) = Column(modifier.fillMaxWidth()) {
+private fun Answer(sent: Sent, lines: List<PrintedLine>, more: Boolean, files: List<String>, onPlace: (CodePlace) -> Unit, modifier: Modifier) = Column(modifier.fillMaxWidth()) {
     var headers by remember { mutableStateOf(false) }
     if (sent.error != null) SelectionContainer { Text(sent.error.asSentence, Step.Body, ink = Inks.Danger, modifier = Modifier.padding(top = 20.dp)) }
     val a = sent.answer
@@ -257,7 +255,7 @@ private fun Answer(sent: Sent, lines: List<TestLine>, more: Boolean, files: List
 
 /** A line of the log whose places in the code lead there. */
 @Composable
-private fun PrintedRow(line: TestLine, files: List<String>, onPlace: (CodePlace) -> Unit) {
+private fun PrintedRow(line: PrintedLine, files: List<String>, onPlace: (CodePlace) -> Unit) {
     val lead by rememberUpdatedState(onPlace)
     val danger = Inks.Danger.color
     val text = remember(line, files) {

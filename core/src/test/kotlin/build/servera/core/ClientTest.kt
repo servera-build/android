@@ -1,5 +1,8 @@
 package build.servera.core
 
+import build.servera.core.service.PrintedLine
+import build.servera.core.service.PrintedPage
+import build.servera.core.service.deployment
 import build.servera.core.settings.saveCloudflare
 import build.servera.core.settings.telegram
 import kotlinx.coroutines.CancellationException
@@ -34,6 +37,16 @@ class ClientTest {
     @After fun stop() = server.close()
     private fun answer(body: String, code: Int = 200, vararg headers: Pair<String, String>) =
         server.enqueue(MockResponse.Builder().code(code).body(body).apply { headers.forEach { addHeader(it.first, it.second) } }.build())
+
+    /** As the installation answers: a deployment has its containers beside it, a line of a log a number for its name. */
+    @Test fun readsWhatIsFollowed() = runBlocking {
+        val id = UUID.randomUUID()
+        answer("""{"deployment": {"id": "$id", "status": "active", "createdAt": "2026-12-28T10:00:00Z"}, "replicas": null}""")
+        assertEquals(DeploymentStatus.Active, client.deployment(id).status)
+        assertEquals("/api/v1/deployments/$id", server.takeRequest().url.encodedPath)
+        answer("""{"entries": [{"id": 619357, "ts": "2026-12-28T10:00:00Z", "replica": "hello-1-ab12", "stream": "stdout", "level": "info", "message": "hi"}], "newest": "a", "oldest": "a", "hasMore": false}""")
+        assertEquals(listOf(PrintedLine(619357, "hi", "info", "hello-1-ab12")), client.get<PrintedPage>("/projects/1/logs").entries)
+    }
 
     @Test fun asks() = runBlocking {
         answer("""{"id":"${Demo.installationID}","name":"a","more":1}""")
