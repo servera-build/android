@@ -13,12 +13,19 @@ on:
       store:
         description: Also take the screens for the pictures on Google Play
         type: boolean
+      notify:
+        description: Also receive notifications, from a Servera that runs beside the emulator
+        type: boolean
+      app:
+        description: Only that, with the app of this earlier run (its number) instead of a new one
+        type: string
 
 permissions:
   contents: read
 
 jobs:
   build:
+    if: ${{ !inputs.app }}
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
@@ -59,17 +66,7 @@ jobs:
           name: apk
           path: apk
       - name: Start an emulator
-        run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          tools=$ANDROID_HOME/cmdline-tools/latest/bin
-          image='system-images;android-35;google_apis;x86_64'
-          yes | "$tools/sdkmanager" --install "$image" emulator platform-tools >/dev/null
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$tools/avdmanager" create avd -n look -k "$image" -d pixel_7
-          nohup "$ANDROID_HOME/emulator/emulator" -avd look -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect >emulator.log 2>&1 &
-          timeout 300 "$ANDROID_HOME/platform-tools/adb" wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+        run: .github/scripts/emulator.sh
       - run: PATH="$ANDROID_HOME/platform-tools:$PATH" .github/scripts/look.sh
       - if: inputs.store
         run: PATH="$ANDROID_HOME/platform-tools:$PATH" .github/scripts/store.sh
@@ -77,6 +74,45 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: pictures
+          path: |
+            pictures
+            emulator.log
+          retention-days: 14
+
+  notify:
+    needs: build
+    if: ${{ inputs.notify && !failure() && !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      actions: read
+    env:
+      ANDROID_AVD_HOME: /home/runner/.android/avd
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: apk
+          path: apk
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.app || github.run_id }}
+      - name: Find the newest Servera
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(gh api 'repos/servera-build/servera/releases?per_page=1' --jq '.[0].tag_name')
+          git clone -q --depth 1 --branch "$version" https://github.com/servera-build/servera servera
+          echo "version=$version" >>"$GITHUB_ENV"
+      - name: Start an emulator
+        run: .github/scripts/emulator.sh
+      - run: PATH="$ANDROID_HOME/platform-tools:$PATH" .github/scripts/notify.sh servera "$version"
+      - if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: notifications
           path: |
             pictures
             emulator.log
