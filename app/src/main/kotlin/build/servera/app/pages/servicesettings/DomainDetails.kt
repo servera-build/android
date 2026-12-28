@@ -141,6 +141,7 @@ private fun words(domain: ServiceDomain, make: Boolean, byServera: Boolean, admi
         else if (unknown) "Servera does not know this server’s public address." else domain.advice).replace(domain.shown, domain.shown.breaking),
         if (domain.state == "live") domain.dns?.certExpiresAt?.let { "It renews by itself before ${Format.date(it)}." } else null,
         if (!make && cloudflare != null) "Its record was set up through Cloudflare ${Format.ago(cloudflare.appliedAt)}${if (cloudflare.isProxied) ", proxied" else ""}." else null,
+        if (cloudflare?.proxy == true) { if (domain.isSettled) "Cloudflare’s proxy is not back on yet. ${cloudflare.proxyTrouble.orEmpty()}".trim() else CloudflarePlan.PROXY_WORD } else null,
         if (unknown && admin) "[Tell It]($RECORD_GUIDE)" else null,
         if (connected == false) "[Connect Cloudflare]($DOMAINS) and Servera does this for you." else null,
     ).filter { it.isNotEmpty() }.joinToString(" ")
@@ -185,7 +186,8 @@ private fun ApplyPlan(domain: UUID, plan: CloudflarePlan, again: suspend () -> U
     var failure by remember { mutableStateOf<String?>(null) }
     DialogFrame(
         "Set Up with Cloudflare",
-        if (plan.replaces) "Only these records of ${addresses.domain(domain)?.hostname ?: "it"} change. Move Back puts them back as they were." else "Servera makes this record in ${plan.zone}.",
+        (if (plan.replaces) "Only these records of ${addresses.domain(domain)?.hostname ?: "it"} change. Move Back puts them back as they were." else "Servera makes this record in ${plan.zone}.")
+            + if (plan.proxy == true) " ${CloudflarePlan.PROXY_WORD} For that, the zone’s SSL/TLS mode has to be Full (strict)." else "",
         actions = listOf({ DialogButton("Back", onClick = back) }, {
             WorkButton("Apply", Kind.Primary) {
                 try { addresses.change(domain, "POST", "/cloudflare", JSONValue.obj("hash" to JSONValue.Str(plan.hash))); back()

@@ -53,6 +53,8 @@ data class ProjectSummary(
     /** Which service uses which, in the environment the project opens with. */
     val connections: List<Connection>? = null,
 ) {
+    /** The services its card draws: those of the environment it opens with, as its map has them. */
+    val drawn: List<ServicePreview> get() = preview.orEmpty().filter { it.elsewhere != true }
     /** When something last happened in the project: its newest deployment, or its own last change. */
     val lastActivity: Instant get() = listOfNotNull(preview?.mapNotNull { it.at }?.maxOrNull(), updatedAt).maxOrNull() ?: Instant.EPOCH
 }
@@ -66,6 +68,8 @@ data class ServicePreview(
     val volume: Boolean? = null, val state: ServiceState? = null,
     /** Its volumes in every environment. */
     val volumes: List<Volume>? = null,
+    /** It is not in the environment the project opens with. */
+    val elsewhere: Boolean? = null,
 ) {
     @Serializable data class Volume(val id: Id, val name: String, val environmentId: Id? = null)
 }

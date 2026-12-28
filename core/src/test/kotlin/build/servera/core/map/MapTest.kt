@@ -53,6 +53,15 @@ class MapTest {
         assertEquals(Box.Zero, MapLayout.bounds(emptyList()))
     }
 
+    /** Every card on a small map has its name, or none has. */
+    @Test fun namesAllServicesOnACardOrNone() {
+        fun size(vararg cards: Pair<String, Float>) = SmallCard.size(cards.map { SmallCard(Box(0f, 0f, it.second, 24f), false) }) { i, size -> cards[i].first.length * size * 0.55f }
+        assertEquals(11f, size("Redis" to 120f, "web" to 120f))
+        assertNull(size("Redis" to 60f, "prototype-worker" to 60f))
+        assertEquals(11f, size("Redis" to 60f))
+        assertEquals("a little smaller, for all of them", 9.5f, size("Redis" to 120f, "Redis" to 55f))
+    }
+
     @Test fun linesRunStraightWhereSidesMeet() {
         val s = Box(0f, 0f, 280f, 80f)
         val beside = MapLine.between(s, Box(400f, 0f, 280f, 80f), 4f)

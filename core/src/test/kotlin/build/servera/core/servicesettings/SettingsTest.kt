@@ -163,6 +163,16 @@ class SettingsTest {
         assertEquals("a.example · b.example", domain(""""dns":{"found":["a.example.","b.example"]}""").found)
     }
 
+    /** Servera turns Cloudflare's proxy back on once a domain is live, and says why where it could not. */
+    @Test fun knowsWhenTheProxyStaysOff() {
+        val trouble = """"cloudflare":{"proxy":true,"proxyTrouble":"The zone’s SSL/TLS mode is Flexible."}"""
+        assertEquals(listOf(true, true, false, false), listOf(
+            """$trouble,"dns":{"state":"live"}""", """$trouble,"dns":{"state":"local"}""", """$trouble,"dns":{"state":"ready"}""", """"cloudflare":{"proxy":true,"proxyTrouble":""},"dns":{"state":"live"}""",
+        ).map { domain(it).isProxyStuck })
+        assertFalse(domain(""""dns":{"state":"live"}""").isProxyStuck)
+        assertEquals(listOf(true, null), listOf(read<CloudflarePlan>("""{"zone":"acme.dev","proxy":true}""").proxy, read<CloudflarePlan>("""{"zone":"acme.dev"}""").proxy))
+    }
+
     @Test fun tellsHowFarAMoveIs() {
         assertEquals(0.5, moveProgress("Copying the data to mac: 512.0 KB of 1.0 MB")!!, 0.0001)
         assertNull(moveProgress("Stopping"))
