@@ -44,6 +44,12 @@ before the person turns notifications on, and that no library reports its use.
 
 ## Trying it
 
+**On an emulator,** the Test build workflow with "Also receive notifications" on goes the whole way
+(`.github/scripts/notify.sh`): it starts the newest Servera beside the emulator, connects the app to it, turns
+notifications on, and lets services crash while the app is open, away, ended, and the phone in Doze. Each has to come
+through the relay and Google. It then opens one, turns them off, and looks that nothing comes any more. With the number
+of an earlier run as "app" it tries that run's app and builds none. Run it after changing anything here or in the relay.
+
 A debug build shows what notifications look like with
 `adb shell am start -n build.servera.app/.MainActivity --ez demo true --es show notices`.
 
