@@ -80,6 +80,9 @@ object Vault {
             doFinal(sealed, 12, sealed.size - 12)
         }
 
+    /** Which secrets there are. */
+    fun names(prefix: String): List<String> = kept.all.keys.filter { it.startsWith(prefix) }
+
     fun delete(name: String) { kept.edit().remove(name).apply() }
 
     fun token(installation: UUID): String? = read("token-$installation")?.decodeToString()

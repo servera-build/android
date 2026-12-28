@@ -10,6 +10,7 @@ import build.servera.app.model.AppModel
 import build.servera.app.model.Store
 import build.servera.app.push.DeployFollower
 import build.servera.app.push.PushRegistry
+import build.servera.app.push.PushTransport
 import build.servera.app.widget.StatusLook
 import build.servera.core.Unread
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +26,8 @@ class ServeraApp : Application() {
         // A folder that was being sent when the system ended the app: nothing sends it any more.
         thread { File(cacheDir, "folders").deleteRecursively(); Sharing.room(this).deleteRecursively() }
         val network = getSystemService(ConnectivityManager::class.java)
+        // Before anything else: a notification may be what started the app.
+        PushTransport.installed
         Unread.isOffline = { network.getNetworkCapabilities(network.activeNetwork)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) != true }
     }
 }

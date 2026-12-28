@@ -16,14 +16,17 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // The notification relay's address (servera-build/push), as the iPhone app is built with.
         buildConfigField("String", "PUSH_RELAY", "\"https://relay.servera.build\"")
+        // The Firebase project that relay sends through (docs/push.md). They are in every copy of the app and no
+        // secret; a build without them has no notifications from an installation.
+        for (name in listOf("FIREBASE_APP", "FIREBASE_PROJECT", "FIREBASE_KEY")) buildConfigField("String", name, "\"${providers.environmentVariable(name).getOrElse("")}\"")
     }
     buildTypes {
         release {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            // A build for a test phone. The Play Store's key belongs to whoever publishes the app.
-            signingConfig = signingConfigs.getByName("debug")
+            // A build for a test phone, or with -Punsigned one that is signed by whoever publishes the app (docs/play-store.md).
+            signingConfig = if (providers.gradleProperty("unsigned").isPresent) null else signingConfigs.getByName("debug")
         }
     }
     compileOptions {
@@ -52,6 +55,8 @@ dependencies {
     implementation(libs.camera.lifecycle)
     implementation(libs.camera.view)
     implementation(libs.barcode)
+    implementation(libs.firebase.messaging)
+    implementation(libs.firebase.installations)
     implementation(libs.biometric)
     implementation(libs.androidx.core)
     implementation(libs.work)
