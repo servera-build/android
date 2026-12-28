@@ -225,7 +225,7 @@ private fun DomainRow(domain: ServiceDomain, ask: (Asked) -> Unit) {
             val cloudflare = domain.cloudflare
             if (settings.isAdmin && cloudflare != null) MenuSection {
                 if (cloudflare.isProxied) MenuItem("Turn Off Cloudflare Proxy") { change("POST", "/cloudflare/proxy", JSONValue.obj("proxied" to JSONValue.Bool(false))) }
-                else MenuItem("Turn On Cloudflare Proxy…", note = if (domain.state == "live") null else "Once it is live", enabled = domain.state == "live") { ask(Asked.Proxy(domain)) }
+                else MenuItem("Turn On Cloudflare Proxy…", note = if (domain.isSettled) null else "Once it is live", enabled = domain.isSettled) { ask(Asked.Proxy(domain)) }
                 if (!cloudflare.previous.isNullOrEmpty()) MenuItem("Move Back…") { ask(Asked.Back(domain)) }
             }
             MenuSection { MenuItem("Remove…", danger = true) { ask(Asked.Remove(domain)) } }

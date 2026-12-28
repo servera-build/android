@@ -141,7 +141,7 @@ private fun words(domain: ServiceDomain, make: Boolean, byServera: Boolean, admi
         else if (unknown) "Servera does not know this server’s public address." else domain.advice).replace(domain.shown, domain.shown.breaking),
         if (domain.state == "live") domain.dns?.certExpiresAt?.let { "It renews by itself before ${Format.date(it)}." } else null,
         if (!make && cloudflare != null) "Its record was set up through Cloudflare ${Format.ago(cloudflare.appliedAt)}${if (cloudflare.isProxied) ", proxied" else ""}." else null,
-        if (cloudflare?.proxy == true) { if (domain.isSettled) "Cloudflare’s proxy is not back on yet. ${cloudflare.proxyTrouble.orEmpty()}".trim() else CloudflarePlan.PROXY_WORD } else null,
+        if (cloudflare?.proxy == true) { if (domain.isSettled || cloudflare.proxyHeld == true) "Cloudflare’s proxy is not back on yet. ${cloudflare.proxyTrouble.orEmpty()}".trim() else CloudflarePlan.PROXY_WORD } else null,
         if (unknown && admin) "[Tell It]($RECORD_GUIDE)" else null,
         if (connected == false) "[Connect Cloudflare]($DOMAINS) and Servera does this for you." else null,
     ).filter { it.isNotEmpty() }.joinToString(" ")
